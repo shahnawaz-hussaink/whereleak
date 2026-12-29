@@ -37,7 +37,7 @@ function readSegment(el: unknown, sink: ParseSink, android: boolean): void {
       ...(placeId ? { placeId } : {}),
       ...(label ? { label } : {}),
     });
-    if (isSensitiveLabel(label)) sink.labels.push({ ...p, label, userId: null, ...(placeId ? { placeId } : {}) });
+    if (isSensitiveLabel(label)) sink.addLabel({ ...p, label, userId: null, ...(placeId ? { placeId } : {}) });
     return;
   }
 
@@ -116,7 +116,7 @@ export function readAndroid(key: string | null, el: unknown, sink: ParseSink): v
       const p = sink.coord(fp.placeLocation);
       if (!p || !isSensitiveLabel(label)) continue;
       const placeId = str(fp.placeId);
-      sink.labels.push({ ...p, label, userId: null, ...(placeId ? { placeId } : {}) });
+      sink.addLabel({ ...p, label, userId: null, ...(placeId ? { placeId } : {}) });
     }
   }
 }
@@ -157,7 +157,7 @@ export function readSemantic(key: string | null, el: unknown, sink: ParseSink): 
       ...(placeId ? { placeId } : {}),
       ...(label ? { label } : {}),
     });
-    if (isSensitiveLabel(label)) sink.labels.push({ ...p, label, userId: null, ...(placeId ? { placeId } : {}) });
+    if (isSensitiveLabel(label)) sink.addLabel({ ...p, label, userId: null, ...(placeId ? { placeId } : {}) });
     return;
   }
   if (isObj(el.activitySegment)) {

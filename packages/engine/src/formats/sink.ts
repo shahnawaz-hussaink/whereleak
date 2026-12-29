@@ -1,3 +1,4 @@
+import { distance } from "../geo";
 import { ZoneResolver, parseTime, resolveTime } from "../time";
 import type { Dataset, FileLabel, FixColumns, LatLng, Move, ParseStats, SkipReason, Stay } from "../types";
 import { parseCoord } from "./coords";
@@ -153,6 +154,17 @@ export class ParseSink {
     u.fixes.push(s.start, s.off, s.lat, s.lng);
     if (s.end > s.start) u.fixes.push(s.end, s.off, s.lat, s.lng);
     this.stats.records++;
+  }
+
+  /** Record a label the file states, once per labelled place (files repeat them on every visit). */
+  addLabel(l: FileLabel): void {
+    const dup = this.labels.some(
+      (x) =>
+        x.userId === l.userId &&
+        x.label.toLowerCase() === l.label.toLowerCase() &&
+        ((l.placeId !== undefined && x.placeId === l.placeId) || distance(x.lat, x.lng, l.lat, l.lng) < 100),
+    );
+    if (!dup) this.labels.push(l);
   }
 
   move(userId: string | null, m: Move): void {

@@ -95,7 +95,7 @@ export function describeReport(r: Report, s: Subject = THEY): Finding[] {
     out.push({
       id: "busiest",
       title: "Busiest day",
-      statement: `${WEEKDAYS[b.weekday]}s look busiest: about ${b.avgKm} km of travel on average.`,
+      statement: `${WEEKDAYS[b.weekday]}s look busiest: about ${b.typicalKm} km of travel on a typical ${WEEKDAYS[b.weekday]}.`,
       evidence: [`The single busiest day was ${b.date}, with about ${b.km} km.`],
       caveats: [],
     });
@@ -108,8 +108,11 @@ export function describeReport(r: Report, s: Subject = THEY): Finding[] {
       r.nightsAway.count === 0
         ? `No nights away from the likely home were found.`
         : `${cap(s.they)} spent about ${r.nightsAway.count} night${r.nightsAway.count === 1 ? "" : "s"} away from the likely home.`,
-    evidence: r.nightsAway.nights.slice(0, 5).map((n) => `Night of ${n.night}: about ${n.kmFromHome} km from home.`),
-    caveats: [`Out of ${r.nightsAway.nightsWithData} nights with enough data.`],
+    evidence: [
+      `Out of ${r.nightsAway.nightsWithData} nights with enough data.`,
+      ...r.nightsAway.nights.slice(0, 5).map((n) => `Night of ${n.night}: about ${n.kmFromHome} km from home.`),
+    ],
+    caveats: [],
   });
 
   if (r.furthest) {

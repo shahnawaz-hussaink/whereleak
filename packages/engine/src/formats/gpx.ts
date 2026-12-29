@@ -117,7 +117,7 @@ export function readGpxPoint(p: GpxPoint, sink: ParseSink): void {
   sink.stats.elements++;
   const coord = sink.coord({ lat: p.lat, lng: p.lon });
   if (!coord) return;
-  if (p.tag === "wpt" && isSensitiveLabel(p.name)) sink.labels.push({ ...coord, label: p.name, userId: null });
+  if (p.tag === "wpt" && isSensitiveLabel(p.name)) sink.addLabel({ ...coord, label: p.name, userId: null });
   const when = p.time ? sink.time(p.time) : null;
   if (!when) {
     // Waypoints and planned routes often have no time; they are not visits.

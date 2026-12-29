@@ -297,24 +297,23 @@ function busiest(d: Dataset): BusiestDay | null {
     // Ignore jumps faster than 300 km/h (GPS glitches, flights).
     if (dt > 0 && dm / 1000 / dt <= 300) km.set(k, km.get(k)! + dm / 1000);
   }
-  const sum = new Array<number>(7).fill(0);
-  const cnt = new Array<number>(7).fill(0);
+  // Median per weekday, so one long holiday drive doesn't make "Sunday" look busy.
+  const perDay: number[][] = Array.from({ length: 7 }, () => []);
   let bestDate = "";
   let bestKm = -1;
   for (const [k, v] of km) {
     const wd = (new Date(k + "T00:00:00Z").getUTCDay() + 6) % 7;
-    sum[wd]! += v;
-    cnt[wd]!++;
+    perDay[wd]!.push(v);
     if (v > bestKm) {
       bestKm = v;
       bestDate = k;
     }
   }
-  const avg = sum.map((s, i) => (cnt[i]! > 0 ? s / cnt[i]! : 0));
+  const avg = perDay.map((xs) => median(xs) ?? 0);
   let wd = 0;
   for (let i = 1; i < 7; i++) if (avg[i]! > avg[wd]!) wd = i;
   const r1 = (x: number) => Math.round(x * 10) / 10;
-  return { weekday: wd, avgKm: r1(avg[wd]!), date: bestDate, km: r1(bestKm), kmByWeekday: avg.map(r1) };
+  return { weekday: wd, typicalKm: r1(avg[wd]!), date: bestDate, km: r1(bestKm), kmByWeekday: avg.map(r1) };
 }
 
 function nightsAway(places: Place[], home: Place | null): Report["nightsAway"] {

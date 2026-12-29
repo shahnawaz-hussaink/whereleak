@@ -55,6 +55,9 @@ describe("labels and extras the file states outright", () => {
     for (const fmt of ["google-ios", "google-android", "google-semantic"] as const) {
       const labels = parseString(WRITERS[fmt](person)).labels.map((l) => l.label.toLowerCase());
       expect(labels.some((l) => l.includes("home")), fmt).toBe(true);
+      // Files repeat a label on every visit; each place is reported once.
+      expect(new Set(labels).size, fmt).toBe(labels.length);
+      expect(labels.length, fmt).toBe(2);
     }
   });
 

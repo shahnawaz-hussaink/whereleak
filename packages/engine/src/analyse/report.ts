@@ -44,7 +44,8 @@ export interface Trips {
 export interface BusiestDay {
   /** 0 = Monday. */
   weekday: number;
-  avgKm: number;
+  /** Median km travelled on that weekday. */
+  typicalKm: number;
   date: string;
   km: number;
   kmByWeekday: number[];
