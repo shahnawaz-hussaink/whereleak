@@ -12,7 +12,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "bench": "tsx scripts/bench.ts",
-    "accuracy": "tsx scripts/accuracy.ts"
+    "accuracy": "tsx scripts/accuracy.ts",
+    "privacy": "tsx scripts/privacy.ts"
   },
   "devDependencies": {
     "@whereleak/sample": "workspace:*"

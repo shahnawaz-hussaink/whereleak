@@ -14,7 +14,8 @@
     "typecheck": "pnpm -r typecheck",
     "sample": "pnpm --filter @whereleak/sample generate",
     "bench": "pnpm --filter @whereleak/engine bench",
-    "accuracy": "pnpm --filter @whereleak/engine accuracy"
+    "accuracy": "pnpm --filter @whereleak/engine accuracy",
+    "privacy": "pnpm --filter @whereleak/engine privacy"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
