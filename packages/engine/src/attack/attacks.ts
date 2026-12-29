@@ -3,7 +3,10 @@ import { distance, metresPerDegree } from "../geo";
 import { HOUR, MINUTE, localParts } from "../time";
 import type { Dataset, FileLabel, LatLng } from "../types";
 
-export type AttackId = "rerun_finder" | "hole_edge" | "night_edges" | "trip_ends" | "labels_left";
+export type AttackId = "rerun_finder" | "hole_edge" | "night_edges" | "rim_projection" | "trip_ends" | "labels_left";
+
+/** The radius an attacker would assume: whereleak's public default for homes. */
+export const ASSUMED_HOLE_M = 500;
 
 export type Verdict = "found" | "close" | "missed" | "nothing";
 
@@ -51,6 +54,7 @@ export function runAttacks(d: Dataset, labels: FileLabel[], target: LatLng, kind
     rerunFinder(d, target, kind),
     holeEdge(d, ends, target),
     nightEdges(d, target),
+    rimProjection(d, target),
     frequentTripEnds(ends, target),
     labelsLeft(d, labels, target),
   ];
@@ -165,13 +169,57 @@ function nightEdges(d: Dataset, target: LatLng): AttackResult {
   return { id: "night_edges", ...verdict(c && c.n >= 3 ? c.centre : null, target), evidence: c?.n ?? 0 };
 }
 
-/** 4. The most common place where runs of data begin or end. */
+/**
+ * 4. Rim projection: a trip that vanishes was heading somewhere. Extend its
+ * last few hundred metres by the tool's public default radius, and see where
+ * those projections pile up. Uses only runs followed (or preceded) by 2 h+
+ * of silence, which is what a removed home looks like.
+ */
+function rimProjection(d: Dataset, target: LatLng): AttackResult {
+  const f = d.fixes;
+  const proj: LatLng[] = [];
+  const project = (end: number, towards: number) => {
+    // `towards` is a fix 100+ m back along the trip.
+    const m = metresPerDegree(f.lat[end]!);
+    const dx = (f.lng[end]! - f.lng[towards]!) * m.lng;
+    const dy = (f.lat[end]! - f.lat[towards]!) * m.lat;
+    const len = Math.hypot(dx, dy);
+    if (len < 100 || len > 3000) return;
+    proj.push({
+      lat: f.lat[end]! + ((dy / len) * ASSUMED_HOLE_M) / m.lat,
+      lng: f.lng[end]! + ((dx / len) * ASSUMED_HOLE_M) / m.lng,
+    });
+  };
+  const back = (i: number, dir: 1 | -1) => {
+    for (let k = i + dir, steps = 0; k >= 0 && k < f.n && steps < 30; k += dir, steps++) {
+      if (Math.abs(f.t[k]! - f.t[i]!) > 30 * MINUTE) return -1;
+      if (distance(f.lat[i]!, f.lng[i]!, f.lat[k]!, f.lng[k]!) >= 100) return k;
+    }
+    return -1;
+  };
+  for (let i = 0; i < f.n; i++) {
+    const silentAfter = i === f.n - 1 || f.t[i + 1]! - f.t[i]! >= 2 * HOUR;
+    const silentBefore = i === 0 || f.t[i]! - f.t[i - 1]! >= 2 * HOUR;
+    if (silentAfter) {
+      const k = back(i, -1);
+      if (k >= 0) project(i, k);
+    }
+    if (silentBefore) {
+      const k = back(i, 1);
+      if (k >= 0) project(i, k);
+    }
+  }
+  const c = densestCluster(proj, 400);
+  return { id: "rim_projection", ...verdict(c && c.n >= 3 ? c.centre : null, target), evidence: c?.n ?? 0 };
+}
+
+/** 5. The most common place where runs of data begin or end. */
 function frequentTripEnds(ends: LatLng[], target: LatLng): AttackResult {
   const c = densestCluster(ends, 200);
   return { id: "trip_ends", ...verdict(c && c.n >= 4 ? c.centre : null, target), evidence: c?.n ?? 0 };
 }
 
-/** 5. Labels and place IDs left in the file: a place ID can be looked up directly. */
+/** 6. Labels and place IDs left in the file: a place ID can be looked up directly. */
 function labelsLeft(d: Dataset, labels: FileLabel[], target: LatLng): AttackResult {
   let best: LatLng | null = null;
   let bestD = Infinity;

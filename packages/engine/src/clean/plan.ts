@@ -24,6 +24,11 @@ export interface CleanOptions {
    * always stays inside the hole with a margin of (1 - shift) × radius.
    */
   shiftFraction?: number;
+  /**
+   * Grow each hole by a random 0-N share of its radius, so an attacker can't
+   * rely on the default size to project vanishing trips inward.
+   */
+  radiusJitter?: number;
   /** Drop stays overlapping 22:00-06:00 by an hour or more, and every fix in that window. */
   removeOvernight?: boolean;
   /** Remove place IDs, Google's Home/Work labels, names, addresses, device tags. */
@@ -47,6 +52,7 @@ export function resolvedOptions(o: CleanOptions): Required<Omit<CleanOptions, "t
   return {
     places: o.places,
     shiftFraction: Math.min(0.9, Math.max(0, o.shiftFraction ?? 0.6)),
+    radiusJitter: Math.min(2, Math.max(0, o.radiusJitter ?? 0.6)),
     removeOvernight: o.removeOvernight ?? false,
     removeIds: o.removeIds ?? true,
     blurMinutes: Math.max(0, Math.floor(o.blurMinutes ?? 0)),
@@ -59,14 +65,17 @@ export function resolvedOptions(o: CleanOptions): Required<Omit<CleanOptions, "t
 
 /**
  * Move each circle's centre by a random amount (uniform over a disk of
- * radius shift × r), so the middle of the hole is not the place itself.
+ * radius shift × r), so the middle of the hole is not the place itself, and
+ * grow its radius by a random amount so its size isn't predictable either.
+ * The place always stays inside, at least (1 - shift) × r from the edge.
  */
-export function planHoles(places: SensitivePlace[], random: Random, shiftFraction = 0.6): Hole[] {
+export function planHoles(places: SensitivePlace[], random: Random, shiftFraction = 0.6, radiusJitter = 0.6): Hole[] {
   return places.map((p) => {
     const maxShift = p.radiusM * shiftFraction;
     const d = Math.sqrt(random()) * maxShift;
     const c = destination(p, random() * 2 * Math.PI, d);
-    return { lat: c.lat, lng: c.lng, radiusM: p.radiusM, ...(p.userId !== undefined ? { userId: p.userId } : {}) };
+    const radiusM = Math.round(p.radiusM * (1 + random() * radiusJitter));
+    return { lat: c.lat, lng: c.lng, radiusM, ...(p.userId !== undefined ? { userId: p.userId } : {}) };
   });
 }
 

@@ -55,6 +55,7 @@ export const attackName: Record<AttackId, string> = {
   rerun_finder: "Run the home finder again",
   hole_edge: "Look for the edge of the removed circle",
   night_edges: "Last point before and first point after each night",
+  rim_projection: "Extend vanishing trips by the default circle size",
   trip_ends: "Where trips most often start and stop",
   labels_left: "Labels and place IDs still in the file",
 };
