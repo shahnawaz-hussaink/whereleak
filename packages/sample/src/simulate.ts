@@ -271,9 +271,9 @@ function sampleFixes(r: Rng, stays: SimStay[], moves: SimMove[], zone: string, s
 }
 
 /** A mixed crowd of invented people, `n` per persona. */
-export function crowd(perPersona: number, seed = 1, personas: Persona[] = ["office", "student", "remote", "night_shift", "traveller", "sparse", "london"]): Person[] {
+export function crowd(perPersona: number, seed = 1, personas: Persona[] = ["office", "student", "remote", "night_shift", "traveller", "sparse", "london"], days = 56): Person[] {
   const out: Person[] = [];
   let s = seed;
-  for (const p of personas) for (let i = 0; i < perPersona; i++) out.push(simulate({ seed: s++, persona: p }));
+  for (const p of personas) for (let i = 0; i < perPersona; i++) out.push(simulate({ seed: s++, persona: p, days }));
   return out;
 }

@@ -30,3 +30,6 @@ test-results/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Large generated benchmark files
+packages/sample/fixtures/big-*
