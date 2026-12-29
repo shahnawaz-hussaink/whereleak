@@ -1,10 +1,10 @@
 import { CITIES, type City, type Landmark } from "./landmarks";
-import { between, fakePlaceId, gauss, jitter, metres, pick, rng, wallToUtc, zoneOffset, type Rng } from "./util";
+import { between, fakePlaceId, gauss, jitter, metres, offset, pick, rng, wallToUtc, zoneOffset, type Rng } from "./util";
 
-export type Persona = "office" | "student" | "remote" | "night_shift" | "traveller" | "sparse" | "london";
+export type Persona = "office" | "student" | "hybrid" | "remote" | "night_shift" | "traveller" | "sparse" | "london";
 
 /** Personas the 95% accuracy target is measured on. The others are reported, not targeted. */
-export const REGULAR_PERSONAS: Persona[] = ["office", "student", "traveller", "sparse", "london"];
+export const REGULAR_PERSONAS: Persona[] = ["office", "student", "hybrid", "traveller", "sparse", "london"];
 
 export interface Place extends Landmark {
   id: string;
@@ -16,6 +16,8 @@ export interface SimStay {
   start: number; // UTC ms
   end: number;
   off: number; // minutes
+  /** Where the file says they were, if Google snapped the visit to the wrong nearby place. */
+  shown?: { lat: number; lng: number };
 }
 
 export interface SimMove {
@@ -115,8 +117,22 @@ export function simulate(opts: SimOptions): Person {
     }
   }
 
+  // A week's holiday in another city for some people (not night shifts; London has no same-zone city here).
+  const holidayDays = new Set<number>();
+  if (persona !== "night_shift" && away && r() < 0.3) for (let k = 21; k < 28; k++) holidayDays.add(k);
+  const [holidayL] = pickApart(r, away?.landmarks ?? city.landmarks, 1, 0);
+  const holiday = placeOf(holidayL!, "hotel");
+
   const agenda: Step[] = [];
   const nightsAway: string[] = [];
+  /** Some Friday/Saturday nights at a friend's or partner's place. */
+  const maybeNightOut = (day: number) => {
+    const wd = day % 7;
+    if ((wd === 4 || wd === 5) && r() < 0.12 && !tripDays.has(day + 1) && !holidayDays.has(day + 1)) {
+      agenda.push({ place: others[1]!, until: at(day + 1, 10, 0.5) });
+      nightsAway.push(isoDay(start + day * 24 * HOUR));
+    }
+  };
   const outing = (day: number, place: Place, fromH: number, hours: number) => {
     agenda.push({ place: home, until: at(day, fromH, 0.5) });
     agenda.push({ place, until: at(day, fromH + hours, 0.3) });
@@ -136,6 +152,15 @@ export function simulate(opts: SimOptions): Person {
       continue;
     }
 
+    if (holidayDays.has(day)) {
+      if (!holidayDays.has(day - 1)) agenda.push({ place: home, until: at(day, 9, 0.5) });
+      if (holidayDays.has(day + 1)) {
+        agenda.push({ place: holiday, until: at(day + 1, 10, 0.5) });
+        nightsAway.push(isoDay(start + day * 24 * HOUR));
+      } else agenda.push({ place: holiday, until: at(day, 14, 0.5) });
+      continue;
+    }
+
     if (tripDays.has(day)) {
       const first = !tripDays.has(day - 1);
       if (first) agenda.push({ place: home, until: at(day, 6.5, 0.3) });
@@ -149,10 +174,12 @@ export function simulate(opts: SimOptions): Person {
       continue;
     }
 
-    if (weekend || persona === "remote") {
-      if (persona === "remote" && !weekend && r() < 0.3) outing(day, pick(r, others), 10.5, 2.5);
+    const homeDay = persona === "remote" || (persona === "hybrid" && (weekday === 1 || weekday === 3));
+    if (weekend || homeDay) {
+      if (homeDay && !weekend && r() < 0.3) outing(day, pick(r, others), 10.5, 2.5);
       if (weekend && r() < 0.6) outing(day, pick(r, others), 11 + r() * 3, 2 + r() * 2);
       if (weekend && r() < 0.3) outing(day, pick(r, others), 19, 2);
+      maybeNightOut(day);
       continue;
     }
 
@@ -161,6 +188,7 @@ export function simulate(opts: SimOptions): Person {
     agenda.push({ place: home, until: at(day, isStudent ? 8.25 : 8.6, 0.35) });
     agenda.push({ place: work, until: at(day, isStudent ? 15.5 : 18.1, 0.6) });
     if (r() < 0.3) agenda.push({ place: pick(r, others), until: at(day, isStudent ? 17 : 19.4, 0.3) });
+    maybeNightOut(day);
   }
   agenda.push({ place: home, until: at(days, 0) });
 
@@ -203,7 +231,19 @@ function build(
     if (until > arrived + 5 * MIN) {
       const last = stays[stays.length - 1];
       if (last && last.place === cur && arrived - last.end < MIN) last.end = until;
-      else stays.push({ place: cur, start: arrived, end: until, off: zoneOffset(zone, arrived) });
+      else {
+        // About 5% of visits get snapped by Google to the wrong place 200-600 m away.
+        const wrong = r() < 0.05;
+        const a = r() * 2 * Math.PI;
+        const d = between(r, 200, 600);
+        stays.push({
+          place: cur,
+          start: arrived,
+          end: until,
+          off: zoneOffset(zone, arrived),
+          ...(wrong ? { shown: offset(cur.lat, cur.lng, Math.cos(a) * d, Math.sin(a) * d) } : {}),
+        });
+      }
       arrived = until;
     }
   }
@@ -240,13 +280,20 @@ function localDay(t: number, zone: string): string {
 function sampleFixes(r: Rng, stays: SimStay[], moves: SimMove[], zone: string, sparse: boolean): SimFix[] {
   const out: SimFix[] = [];
   const push = (t: number, p: { lat: number; lng: number }, sigma: number) => {
-    const j = jitter(r, p, sigma);
+    let j = jitter(r, p, sigma);
+    // About 1% of fixes are wild jumps of 1-5 km (bad Wi-Fi or cell positioning).
+    if (r() < 0.01) {
+      const a = r() * 2 * Math.PI;
+      const d = between(r, 1000, 5000);
+      j = offset(j.lat, j.lng, Math.cos(a) * d, Math.sin(a) * d);
+    }
     out.push({ t: Math.round(t), off: zoneOffset(zone, t), lat: j.lat, lng: j.lng, acc: Math.round(sigma * between(r, 1, 2)) });
   };
   for (const s of stays) {
     let t = s.start;
     while (t <= s.end) {
-      push(t, s.place, 18);
+      // Indoors at home, positions drift more.
+      push(t, s.place, s.place.kind === "home" ? 35 : 18);
       const localH = new Date(t + zoneOffset(zone, t) * MIN).getUTCHours();
       const night = localH >= 23 || localH < 6;
       let step = sparse ? between(r, 60, 180) * MIN : night ? between(r, 30, 90) * MIN : between(r, 8, 20) * MIN;
@@ -271,7 +318,12 @@ function sampleFixes(r: Rng, stays: SimStay[], moves: SimMove[], zone: string, s
 }
 
 /** A mixed crowd of invented people, `n` per persona. */
-export function crowd(perPersona: number, seed = 1, personas: Persona[] = ["office", "student", "remote", "night_shift", "traveller", "sparse", "london"], days = 56): Person[] {
+export function crowd(
+  perPersona: number,
+  seed = 1,
+  personas: Persona[] = ["office", "student", "hybrid", "remote", "night_shift", "traveller", "sparse", "london"],
+  days = 56,
+): Person[] {
   const out: Person[] = [];
   let s = seed;
   for (const p of personas) for (let i = 0; i < perPersona; i++) out.push(simulate({ seed: s++, persona: p, days }));

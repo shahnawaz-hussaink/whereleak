@@ -49,7 +49,7 @@ export function toIos(p: Person): string {
         startTime: isoWithOffset(s.start, s.off),
         visit: {
           hierarchyLevel: "0",
-          topCandidate: { probability: "0.87", semanticType: SEM_IOS[s.place.kind], placeID: s.place.id, placeLocation: geo(s.place.lat, s.place.lng) },
+          topCandidate: { probability: "0.87", semanticType: SEM_IOS[s.place.kind], placeID: s.place.id, placeLocation: geo((s.shown ?? s.place).lat, (s.shown ?? s.place).lng) },
           probability: "0.92",
         },
       });
@@ -95,7 +95,7 @@ export function toAndroid(p: Person): string {
         visit: {
           hierarchyLevel: 0,
           probability: 0.9,
-          topCandidate: { placeId: s.place.id, semanticType: SEM_ANDROID[s.place.kind], probability: 0.8, placeLocation: { latLng: deg(s.place.lat, s.place.lng) } },
+          topCandidate: { placeId: s.place.id, semanticType: SEM_ANDROID[s.place.kind], probability: 0.8, placeLocation: { latLng: deg((s.shown ?? s.place).lat, (s.shown ?? s.place).lng) } },
         },
       });
     } else {
@@ -179,8 +179,8 @@ export function toSemantic(p: Person): string {
       return {
         placeVisit: {
           location: {
-            latitudeE7: e7(s.place.lat),
-            longitudeE7: e7(s.place.lng),
+            latitudeE7: e7((s.shown ?? s.place).lat),
+            longitudeE7: e7((s.shown ?? s.place).lng),
             placeId: s.place.id,
             address: `${s.place.name} (invented sample)`,
             name: s.place.name,
@@ -190,8 +190,8 @@ export function toSemantic(p: Person): string {
           },
           duration: { startTimestamp: utc(s.start), endTimestamp: utc(s.end) },
           placeConfidence: "HIGH_CONFIDENCE",
-          centerLatE7: e7(s.place.lat),
-          centerLngE7: e7(s.place.lng),
+          centerLatE7: e7((s.shown ?? s.place).lat),
+          centerLngE7: e7((s.shown ?? s.place).lng),
           editConfirmationStatus: "NOT_CONFIRMED",
         },
       };
