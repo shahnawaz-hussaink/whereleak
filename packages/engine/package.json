@@ -1,0 +1,20 @@
+{
+  "name": "@whereleak/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Parse, analyse, clean and attack location history files. Pure TypeScript, no browser or Node APIs.",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "bench": "tsx scripts/bench.ts",
+    "accuracy": "tsx scripts/accuracy.ts"
+  },
+  "devDependencies": {
+    "@whereleak/sample": "workspace:*"
+  }
+}

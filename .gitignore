@@ -1,0 +1,32 @@
+# --- Real location files: never commit (privacy rule, day one) ---
+Timeline*.json
+timeline*.json
+Records.json
+location-history*.json
+Semantic Location History/
+Takeout/
+*.takeout.zip
+# Real uploads anywhere outside generated fixtures
+/private/
+/data/real/
+
+# --- Node / build ---
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# --- Env and secrets ---
+.env
+.env.*
+!.env.example
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
