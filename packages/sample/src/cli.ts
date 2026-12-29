@@ -36,21 +36,15 @@ if (bigIdx > 0) {
   const targetMB = Number(process.argv[bigIdx + 1] ?? 100);
   const file = join(outDir, `big-records-${targetMB}mb.json`);
   const out = createWriteStream(file);
+  // One invented person over as many years as it takes, like a real Records.json.
+  const line = (f: { lat: number; lng: number; acc: number; t: number }) =>
+    JSON.stringify({ latitudeE7: Math.round(f.lat * 1e7), longitudeE7: Math.round(f.lng * 1e7), accuracy: f.acc, source: "WIFI", deviceTag: 424242, timestamp: new Date(f.t).toISOString() });
+  const probe = simulate({ seed: 1000, persona: "office", startDate: "2018-01-01", days: 56 });
+  const bytesPerDay = probe.fixes.reduce((s, f) => s + line(f).length + 2, 0) / 56;
+  const days = Math.ceil((targetMB * 1_000_000) / bytesPerDay / 7) * 7;
+  const p = simulate({ seed: 1000, persona: "office", startDate: "2018-01-01", days });
   out.write('{"locations":[\n');
-  let bytes = 0;
-  let seed = 1000;
-  let first = true;
-  while (bytes < targetMB * 1_000_000) {
-    const p = simulate({ seed: seed++, persona: "office" });
-    for (const f of p.fixes) {
-      const line =
-        (first ? "" : ",\n") +
-        JSON.stringify({ latitudeE7: Math.round(f.lat * 1e7), longitudeE7: Math.round(f.lng * 1e7), accuracy: f.acc, source: "WIFI", deviceTag: 424242, timestamp: new Date(f.t).toISOString() });
-      first = false;
-      bytes += line.length;
-      out.write(line);
-    }
-  }
+  p.fixes.forEach((f, i) => out.write((i ? ",\n" : "") + line(f)));
   out.end("\n]}\n");
-  console.log(`Wrote ${file}`);
+  console.log(`Wrote ${file}: one invented person, ${days} days (${p.truth.home.name} is "home")`);
 }
