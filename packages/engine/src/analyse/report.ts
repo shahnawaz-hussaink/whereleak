@@ -79,6 +79,8 @@ export interface Report {
   };
   home: PlaceFinding | null;
   work: PlaceFinding | null;
+  /** A routine pattern that changes how the findings should be read. */
+  routine: "night_shift" | "works_from_home" | null;
   /** Labels the file itself contains, such as Google's "HOME". These are not guesses. */
   labels: FileLabel[];
   trips: Trips | null;

@@ -66,6 +66,16 @@ export function describeReport(r: Report, s: Subject = THEY): Finding[] {
     });
   }
 
+  if (!r.work && r.routine === "works_from_home") {
+    out.push({
+      id: "work",
+      title: "Likely work or study",
+      statement: `${cap(s.they)} probably work from home: most weekday daytime is spent at the likely home, and no other place is visited regularly.`,
+      evidence: [],
+      caveats: [],
+    });
+  }
+
   if (r.trips && r.trips.homeToWork + r.trips.workToHome > 0) {
     const t = r.trips;
     out.push({

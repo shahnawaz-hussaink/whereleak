@@ -38,8 +38,8 @@ export function analyse(d: Dataset, labels: FileLabel[] = [], baseWarnings: Warn
   const { homePlace, inverted } = found;
   let home = found.home;
   // When the routine looks inverted (night shifts), the night place is likely work.
-  const { work, workPlace } = inverted
-    ? { work: placeFinding(inverted, stays, "work", places, "low", ["night_shift_possible"]), workPlace: inverted }
+  const { work, workPlace, worksFromHome } = inverted
+    ? { work: placeFinding(inverted, stays, "work", places, "low", ["night_shift_possible"]), workPlace: inverted, worksFromHome: false }
     : findWork(places, stays, homePlace);
   if (home && inverted) home = { ...home, caveats: [...new Set<CaveatCode>([...home.caveats, "night_shift_possible"])] };
 
@@ -48,6 +48,7 @@ export function analyse(d: Dataset, labels: FileLabel[] = [], baseWarnings: Warn
     summary,
     home,
     work,
+    routine: inverted ? "night_shift" : worksFromHome ? "works_from_home" : null,
     labels,
     trips: homePlace && workPlace ? trips(stays, placeOfStay, homePlace.id, workPlace.id) : null,
     busiestDay: busiest(d),
@@ -175,17 +176,17 @@ function findHome(places: Place[], stays: Stay[]): { home: PlaceFinding | null; 
   let best = candidates[0];
   if (!best) return { home: null, homePlace: null, inverted: null };
 
-  // Night-shift check: a real home is slept at on weekend nights too.
-  // Nights are named by the evening: Fri (4) and Sat (5) evenings are weekend nights.
+  // Night-shift check: people sleep at home on their nights off, whichever
+  // nights those are. A "home" never used on two evenings of the week, while
+  // used on the other five, looks like a night workplace.
   let inverted: Place | null = null;
   const nights = countedNights(best);
-  const weekend = nights.filter((k) => {
-    const wd = (new Date(k + "T00:00:00Z").getUTCDay() + 6) % 7;
-    return wd === 4 || wd === 5;
-  }).length;
-  const weekdayRate = (nights.length - weekend) / 5;
-  const weekendRate = weekend / 2;
-  if (nights.length >= 5 && weekendRate < 0.25 * weekdayRate) {
+  const byEvening = new Array<number>(7).fill(0);
+  for (const k of nights) byEvening[(new Date(k + "T00:00:00Z").getUTCDay() + 6) % 7]!++;
+  const asc = [...byEvening].sort((a, b) => a - b);
+  const rare = asc[0]! + asc[1]!;
+  const usual = asc.slice(2).reduce((a, b) => a + b, 0);
+  if (nights.length >= 5 && rare <= 0.1 * usual) {
     const alt = places
       .filter((p) => p !== best && distance(p.lat, p.lng, best!.lat, best!.lng) > 300)
       .sort((a, b) => b.totalMs - a.totalMs)[0];
@@ -212,14 +213,26 @@ function findHome(places: Place[], stays: Stay[]): { home: PlaceFinding | null; 
   return { home: placeFinding(best, stays, "home", places, confidence, caveats), homePlace: best, inverted };
 }
 
-function findWork(places: Place[], stays: Stay[], home: Place | null): { work: PlaceFinding | null; workPlace: Place | null } {
+function findWork(
+  places: Place[],
+  stays: Stay[],
+  home: Place | null,
+): { work: PlaceFinding | null; workPlace: Place | null; worksFromHome: boolean } {
   const candidates = places
     .filter((p) => p !== home && countedWorkDays(p).length >= 2)
     .filter((p) => !home || distance(p.lat, p.lng, home.lat, home.lng) > 300)
     .sort((a, b) => b.workMs - a.workMs);
   const best = candidates[0];
-  if (!best) return { work: null, workPlace: null };
+  const homeDays = home ? countedWorkDays(home).length : 0;
+  if (!best) return { work: null, workPlace: null, worksFromHome: homeDays >= 4 };
   const counted = countedWorkDays(best).length;
+  const weekdaysWithData = new Set<string>();
+  for (const q of places) for (const k of q.workDays.keys()) weekdaysWithData.add(k);
+  // Mostly at home on weekday daytime, and this place only now and then:
+  // more likely an occasional spot (a café) than a workplace.
+  if (home && home.workMs > best.workMs && counted < 0.4 * weekdaysWithData.size) {
+    return { work: null, workPlace: null, worksFromHome: true };
+  }
   const total = places.reduce((s, q) => s + q.workMs, 0);
   const share = total > 0 ? best.workMs / total : 0;
   let confidence = confidenceFor(counted, share, [10, 0.5], [4, 0.3]);
@@ -234,7 +247,7 @@ function findWork(places: Place[], stays: Stay[], home: Place | null): { work: P
     caveats.push("irregular");
     confidence = lower(confidence);
   }
-  return { work: placeFinding(best, stays, "work", places, confidence, caveats), workPlace: best };
+  return { work: placeFinding(best, stays, "work", places, confidence, caveats), workPlace: best, worksFromHome: false };
 }
 
 function trips(stays: Stay[], placeOf: Int32Array, homeId: number, workId: number): Trips {
