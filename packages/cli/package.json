@@ -1,0 +1,25 @@
+{
+  "name": "whereleak",
+  "version": "0.1.0",
+  "description": "See what your location history gives away, then make a safer copy. Runs entirely on your machine.",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "bin": {
+    "whereleak": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": ["location", "privacy", "google-timeline", "gpx", "takeout"],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@whereleak/engine": "workspace:*",
+    "@whereleak/sample": "workspace:*"
+  }
+}
