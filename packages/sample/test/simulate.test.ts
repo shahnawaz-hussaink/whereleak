@@ -14,6 +14,15 @@ describe("simulate", () => {
     expect(metres(p.truth.home.lat, p.truth.home.lng, p.truth.work!.lat, p.truth.work!.lng)).toBeGreaterThanOrEqual(2000);
   });
 
+  it("can place a person in every city (4 landmarks at least 2 km apart)", () => {
+    for (const c of CITIES) {
+      const far = c.landmarks.filter((a) => c.landmarks.every((b) => a === b || metres(a.lat, a.lng, b.lat, b.lng) >= 2000));
+      expect(c.landmarks.length, c.id).toBeGreaterThanOrEqual(4);
+      expect(far.length, c.id).toBeGreaterThanOrEqual(2);
+    }
+    for (let seed = 1; seed <= 300; seed++) expect(() => simulate({ seed, persona: "traveller", days: 7 })).not.toThrow();
+  });
+
   it("produces a coherent timeline: no overlapping stays, sorted fixes", () => {
     const p = simulate({ seed: 11, persona: "traveller" });
     for (let i = 1; i < p.stays.length; i++) expect(p.stays[i]!.start).toBeGreaterThanOrEqual(p.stays[i - 1]!.end);

@@ -60,6 +60,9 @@ export const CITIES: City[] = [
       { name: "Charminar", lat: 17.3616, lng: 78.4747 },
       { name: "Golconda Fort", lat: 17.3833, lng: 78.4011 },
       { name: "Hussain Sagar Buddha", lat: 17.4156, lng: 78.4749 },
+      { name: "Cyber Towers", lat: 17.4504, lng: 78.381 },
+      { name: "Nehru Zoological Park", lat: 17.3506, lng: 78.4513 },
+      { name: "Osmania University Arts College", lat: 17.4136, lng: 78.5286 },
     ],
   },
   {
