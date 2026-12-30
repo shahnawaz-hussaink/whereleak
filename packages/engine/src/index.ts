@@ -17,6 +17,7 @@ export { Cleaner, cleanString } from "./clean/cleaner";
 export type { CleanStats } from "./clean/context";
 export { runAttacks, tripEnds, FOUND_M, CLOSE_M, MAX_CLUES, type AttackResult, type AttackId, type Verdict } from "./attack/attacks";
 export { howFewPoints, FEW_POINTS_STEPS, type FewPointsStep } from "./attack/fewpoints";
+export { narrowDown, NARROW_RADIUS_M, NARROW_MAX_DRAWN, type Narrowing, type NarrowStep, type NarrowStepId } from "./attack/narrow";
 export { evaluateCleaning, type Evaluation, type UserEvaluation, type Usefulness, type TargetPlaces, type PlaceExposure } from "./attack/evaluate";
 export { describeReport, describeWarnings, type Finding } from "./describe/describe";
 export * as en from "./describe/en";

@@ -3,6 +3,7 @@ import type {
   FewPointsStep,
   Finding,
   FormatId,
+  Narrowing,
   ParseStats,
   Report,
   SensitivePlace,
@@ -40,6 +41,8 @@ export interface Person {
   findings: Finding[];
   points: PointCloud;
   fewPoints: FewPointsStep[] | null;
+  /** How a stranger narrows the whole file down to one spot. */
+  narrowing: Narrowing | null;
 }
 
 export interface Analysed {

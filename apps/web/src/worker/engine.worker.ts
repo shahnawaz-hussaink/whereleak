@@ -14,6 +14,7 @@ import {
   en,
   evaluateCleaning,
   howFewPoints,
+  narrowDown,
   planHoles,
   secureRandom,
   seededRandom,
@@ -134,6 +135,7 @@ async function analyse(id: number, source: Source, timeZone: string): Promise<An
       findings: describeReport(report, subject),
       points: pointsOf(d),
       fewPoints: i === main ? fewPoints(i) : null,
+      narrowing: narrowDown(d),
     };
   });
   return {

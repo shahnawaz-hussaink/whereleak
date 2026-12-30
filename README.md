@@ -10,6 +10,10 @@ Everything runs on your own device. Files are never uploaded.
 
 > Status: early development. The engine, CLI and web app work; nothing is hosted yet.
 
+![The whereleak report on an invented person: likely home and workplace found, shown on a points-only map](docs/screenshot.png)
+
+*Screenshot made from sample data: an invented person whose places are public landmarks. Re-create it with `SCREENSHOT=1 pnpm --filter @whereleak/web exec playwright test screenshot --project desktop`.*
+
 ## Try it
 
 In the browser:
@@ -70,11 +74,23 @@ one is phrased as a guess:
 
 - **Stranger's report:** each finding starts under a black bar. Reveal them
   one at a time, with the reasons and the caveats for each guess.
+- **From a whole city to one spot:** an animated replay of how a stranger
+  narrows the file down: every point, then only the night-time points, then
+  the busiest 300 m circle, then one spot. The map glides closer at each step
+  (it jumps instead if the device asks for reduced motion).
 - **How few points:** a slider hands a stranger only 3 to 500 random points
   from your file and shows how often a crude guess still lands on your home.
   On an invented office worker, 10 random points were enough most of the time.
 - **Safer copy:** choose what to remove, download the same kind of file, and
   see each of the six attacks replayed against it.
+
+**Pages for companies:** `/business/`, `/pricing/` and `/book/`. The
+"Book a check" form doesn't send anything: it writes an email draft for the
+person to send from their own email app, to the address set at build time in
+`VITE_CONTACT_EMAIL`. Without that setting the form is shown but disabled,
+with a note that bookings aren't open. Prices and the reasoning behind them
+are in [docs/market.md](docs/market.md); ideas for later are in
+[ROADMAP.md](ROADMAP.md).
 
 **Privacy in the browser:**
 
@@ -115,7 +131,7 @@ is not a tool for looking up or tracking another person.
 
 ```
 pnpm dev         # the web app, on this computer
-pnpm test        # unit tests (engine, sample generator, CLI)
+pnpm test        # unit tests (engine, sample generator, CLI, web helpers)
 pnpm e2e         # browser tests, including the no-upload privacy test
 pnpm lighthouse  # performance and accessibility scores (needs Chrome)
 pnpm accuracy    # home/work accuracy on 240 invented people

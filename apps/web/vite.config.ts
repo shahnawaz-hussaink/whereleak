@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
@@ -28,12 +29,22 @@ function csp(tilesUrl: string | undefined): Plugin {
   };
 }
 
+const page = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
   return {
     plugins: [react(), csp(env.VITE_TILES_URL)],
     worker: { format: "es" },
     // MapLibre (about 1 MB) is in its own chunk, loaded only for an opted-in street map.
-    build: { target: "es2022", sourcemap: false, chunkSizeWarningLimit: 1100 },
+    build: {
+      target: "es2022",
+      sourcemap: false,
+      chunkSizeWarningLimit: 1100,
+      // The checker, plus the static company pages. Each gets the same strict CSP.
+      rollupOptions: {
+        input: Object.fromEntries(["index", "business/index", "pricing/index", "book/index"].map((p) => [p, page(`${p}.html`)])),
+      },
+    },
   };
 });

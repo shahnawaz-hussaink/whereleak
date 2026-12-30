@@ -202,6 +202,30 @@ mark {
   margin: 0.75rem 0 0;
   font: 600 1.05rem/1.3 var(--serif);
 }
+.site-nav {
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
+}
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+.site-nav a:hover,
+.site-nav a[aria-current="page"] {
+  border-bottom-color: var(--hl);
+}
 .theme {
   grid-row: 1;
   grid-column: 2;
@@ -310,7 +334,10 @@ mark {
   align-items: center;
   gap: 0.75rem;
 }
-select {
+select,
+input[type="text"],
+input[type="email"],
+textarea {
   min-height: 44px;
   padding: 0.4rem 0.6rem;
   border: 2px solid var(--ink);
@@ -522,6 +549,26 @@ details ul {
   margin: 0.25rem 0 0.75rem;
   padding-left: 1.25rem;
 }
+.how-to .guides {
+  display: grid;
+  gap: 0 var(--gap);
+}
+@media (min-width: 40rem) {
+  .how-to .guides {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.how-to h3 {
+  font-size: 1.05rem;
+  margin: 0.75rem 0 0.25rem;
+}
+.how-to ol {
+  margin: 0 0 0.5rem;
+  padding-left: 1.5rem;
+}
+.how-to ol li {
+  margin-bottom: 0.25rem;
+}
 .caveat-title {
   font-weight: 700;
   margin: 0.5rem 0 0;
@@ -698,4 +745,165 @@ input[type="range"] {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* --- From a whole city to one spot ------------------------------------- */
+.narrow-steps {
+  margin: 1rem 0 0;
+  padding-left: 1.5rem;
+}
+.narrow-steps li {
+  margin-bottom: 0.6rem;
+}
+.narrow-steps li.done {
+  color: var(--muted);
+}
+.narrow-steps li.current {
+  font-weight: 600;
+}
+
+/* --- Company pages ----------------------------------------------------- */
+.page > section {
+  margin: 2.5rem 0;
+}
+.hero {
+  padding-top: 1rem;
+}
+.hero h1 {
+  font-size: clamp(2.1rem, 7vw, 4rem);
+  font-weight: 900;
+  max-width: 18ch;
+}
+.kicker {
+  display: inline-block;
+  background: var(--bar);
+  color: var(--hl);
+  font: 800 0.8rem var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.2rem 0.5rem;
+}
+.steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+}
+@media (min-width: 52rem) {
+  .steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.steps li {
+  counter-increment: step;
+  border-top: 6px solid var(--ink);
+  padding-top: 0.75rem;
+}
+.steps li::before {
+  content: counter(step);
+  font: 900 2.5rem/1 var(--serif);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.ticks-list li {
+  margin-bottom: 0.5rem;
+}
+.evidence {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 6px solid var(--hl);
+  background: var(--paper-2);
+  font: 600 1.15rem/1.4 var(--serif);
+}
+.evidence footer {
+  font: 400 0.9rem var(--sans);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+.chips li {
+  border: 2px solid var(--ink);
+  padding: 0.3rem 0.7rem;
+  font-weight: 600;
+}
+.plans {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+}
+@media (min-width: 52rem) {
+  .plans {
+    grid-template-columns: repeat(3, 1fr);
+    align-items: start;
+  }
+}
+.plan {
+  border: 3px solid var(--ink);
+  padding: 1.25rem;
+  background: var(--paper);
+}
+.plan h2 {
+  font-size: 1.6rem;
+}
+.plan.later {
+  border-style: dashed;
+}
+.price strong {
+  font: 900 2rem/1.1 var(--serif);
+}
+.status {
+  display: inline-block;
+  font: 700 0.8rem var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border: 2px solid var(--ink);
+  padding: 0.1rem 0.45rem;
+}
+.plan.later .status {
+  border-style: dashed;
+}
+.plan ul {
+  padding-left: 1.25rem;
+}
+.book-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.book-form fieldset:disabled {
+  opacity: 0.6;
+}
+.form-grid {
+  display: grid;
+  gap: 0 var(--gap);
+}
+@media (min-width: 40rem) {
+  .form-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+input[type="text"],
+input[type="email"],
+textarea {
+  width: 100%;
+  font-weight: 400;
+}
+.draft {
+  border: 3px solid var(--ink);
+  padding: 1.25rem;
+  background: var(--paper-2);
+}
+.draft textarea {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+.lawyer {
+  margin-top: 3rem;
 }
