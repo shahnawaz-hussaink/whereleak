@@ -18,7 +18,7 @@ import {
   type SensitivePlace,
 } from "@whereleak/engine";
 import { once } from "node:events";
-import { createReadStream, createWriteStream, existsSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, renameSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -42,6 +42,7 @@ Files
 
 Clean options
   -o, --out <file>        Where to write the safer copy (default: <name>.safer.<ext>)
+  --force                 Replace the output file if it already exists (never the original)
   --radius <m>            Circle radius around home (default 500; work uses 400)
   --place <lat,lng[,m]>   Also hide this place (repeatable)
   --no-auto               Don't hide the likely home/work automatically
@@ -79,6 +80,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         thin: { type: "string" },
         "keep-ids": { type: "boolean" },
         "keep-android-extras": { type: "boolean" },
+        force: { type: "boolean" },
         tz: { type: "string" },
         json: { type: "boolean" },
         all: { type: "boolean" },
@@ -222,6 +224,7 @@ interface CleanFlags {
   thin?: string;
   "keep-ids"?: boolean;
   "keep-android-extras"?: boolean;
+  force?: boolean;
 }
 
 function parsePlace(s: string): SensitivePlace {
@@ -247,7 +250,10 @@ async function clean(file: string, tz: string, o: CleanFlags, io: IO): Promise<n
   }
   for (const s of o.place ?? []) places.push(parsePlace(s));
   if (places.length === 0 && !o.overnight && !blurMinutes && precision === undefined && !thinSeconds) {
-    io.err("Nothing to hide: no likely home or work was found and no options were given. Use --place lat,lng to hide a place.\n");
+    io.err(
+      "No likely home or work was found and no place was named, so no areas will be removed; the copy only loses identifiers and extras.\n" +
+        "Use --place lat,lng to hide a place, or --overnight to remove nights.\n",
+    );
   }
 
   const holes = planHoles(places, secureRandom());
@@ -262,17 +268,19 @@ async function clean(file: string, tz: string, o: CleanFlags, io: IO): Promise<n
     stripAndroidExtras: !o["keep-android-extras"],
   };
   const outPath = o.out ?? defaultOut(file);
-  if (outPath === file) throw new UsageError("The safer copy can't overwrite the original. Choose another --out.");
+  checkOutPath(file, outPath, !!o.force);
 
   const cleaner = new Cleaner(holes, opts, original.format, basename(file));
-  const ws = createWriteStream(outPath, { encoding: "utf8" });
-  const write = async (s: string) => {
-    if (s && !ws.write(s)) await once(ws, "drain");
-  };
-  for await (const chunk of createReadStream(file, { encoding: "utf8", highWaterMark: 1 << 20 })) await write(cleaner.push(chunk as string));
-  await write(cleaner.finish());
-  ws.end();
-  await once(ws, "finish");
+  try {
+    await writeAtomically(outPath, async (write) => {
+      for await (const chunk of createReadStream(file, { encoding: "utf8", highWaterMark: 1 << 20 })) await write(cleaner.push(chunk as string));
+      await write(cleaner.finish());
+    });
+  } catch (e) {
+    if (e instanceof FormatError) throw e;
+    io.err(`Couldn't write the safer copy to ${outPath}: ${(e as Error).message}\nNothing was written.\n`);
+    return 1;
+  }
 
   const cleaned = await parseFile(outPath, tz);
   const ev = evaluateCleaning(original, cleaned, { precisionDecimals: opts.precisionDecimals, blurMinutes });
@@ -284,6 +292,7 @@ async function clean(file: string, tz: string, o: CleanFlags, io: IO): Promise<n
   if (st.removed.thinned) out += `, ${st.removed.thinned.toLocaleString()} by thinning`;
   if (st.removed.androidExtras) out += `, ${st.removed.androidExtras.toLocaleString()} Android extras`;
   if (st.removed.memories) out += `, ${st.removed.memories} trip memories`;
+  if (st.removed.unchecked) out += `, ${st.removed.unchecked.toLocaleString()} it couldn't check`;
   out += ".\n";
   if (st.identifiersRemoved) out += `Removed ${st.identifiersRemoved.toLocaleString()} place IDs, labels, names and addresses.\n`;
   out += evaluationText(ev);
@@ -292,6 +301,42 @@ async function clean(file: string, tz: string, o: CleanFlags, io: IO): Promise<n
     "share it only with people and services you trust.\n";
   io.out(out);
   return 0;
+}
+
+/** Never write over the original, under any name; never replace another file without --force. */
+function checkOutPath(file: string, outPath: string, force: boolean): void {
+  if (!existsSync(outPath)) return;
+  const a = statSync(file);
+  const b = statSync(outPath);
+  if (a.dev === b.dev && a.ino === b.ino) throw new UsageError("The safer copy can't overwrite the original. Choose another --out.");
+  if (!b.isFile()) throw new UsageError(`${outPath} isn't a file. Choose another --out.`);
+  if (!force) throw new UsageError(`${outPath} already exists. Use --force to replace it, or choose another --out.`);
+}
+
+/**
+ * Write to a temporary file beside the target, then rename it into place, so a
+ * failure part-way never leaves a half-written copy that looks complete.
+ */
+async function writeAtomically(outPath: string, body: (write: (s: string) => Promise<void>) => Promise<void>): Promise<void> {
+  const tmp = join(dirname(outPath), `.${basename(outPath)}.${process.pid}.${Date.now()}.tmp`);
+  const ws = createWriteStream(tmp, { encoding: "utf8", flags: "wx" });
+  let failed: Error | null = null;
+  ws.on("error", (e) => (failed = e));
+  try {
+    await once(ws, "open");
+    await body(async (s) => {
+      if (failed) throw failed;
+      if (s && !ws.write(s)) await once(ws, "drain");
+    });
+    ws.end();
+    await once(ws, "finish");
+    if (failed) throw failed;
+    renameSync(tmp, outPath);
+  } catch (e) {
+    ws.destroy();
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 function defaultOut(file: string): string {
