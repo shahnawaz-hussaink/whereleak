@@ -1,0 +1,33 @@
+{
+  "name": "@whereleak/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "whereleak in the browser: your file never leaves this device.",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc -p tsconfig.json",
+    "e2e": "playwright test",
+    "lighthouse": "lhci autorun"
+  },
+  "dependencies": {
+    "@protomaps/basemaps": "^5.7.2",
+    "maplibre-gl": "^6.23.1",
+    "pmtiles": "^4.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@lhci/cli": "^0.18.0",
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@whereleak/engine": "workspace:*",
+    "@whereleak/sample": "workspace:*",
+    "vite": "^8.4.6"
+  }
+}
