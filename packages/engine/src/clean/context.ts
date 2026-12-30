@@ -1,6 +1,6 @@
 import { decimalsOf, fromE7, parseCoord, roundTo } from "../formats/coords";
 import { distance } from "../geo";
-import { MINUTE, ZoneResolver, formatLike, localParts, parseTime, resolveTime } from "../time";
+import { DAY, HOUR, MINUTE, ZoneResolver, formatLike, localParts, parseTime, resolveTime } from "../time";
 import type { LatLng } from "../types";
 import { resolvedOptions, type CleanOptions, type Hole } from "./plan";
 
@@ -9,7 +9,15 @@ export interface CleanStats {
   elementsOut: number;
   fixesIn: number;
   fixesOut: number;
-  removed: { inHole: number; overnight: number; thinned: number; androidExtras: number; memories: number };
+  removed: {
+    inHole: number;
+    overnight: number;
+    thinned: number;
+    androidExtras: number;
+    memories: number;
+    /** Records the cleaner could not check (unknown kinds, broken or implausible times), dropped rather than copied. */
+    unchecked: number;
+  };
   identifiersRemoved: number;
 }
 
@@ -31,6 +39,12 @@ const ID_KEYS = new Set([
   "editConfirmationStatus",
 ]);
 
+/**
+ * Wi-Fi scans and device addresses, always removed. Access points can be looked up to a
+ * street address, and they carry no coordinate the hole check could test.
+ */
+const ALWAYS_DROP_KEYS = new Set(["accessPoints", "activeWifiScan", "wifiScan", "locationMetadata", "mac"]);
+
 const TIME_KEYS = new Set([
   "startTime",
   "endTime",
@@ -41,6 +55,10 @@ const TIME_KEYS = new Set([
   "endTimestamp",
   "startTimestampMs",
   "endTimestampMs",
+  "deviceTimestamp",
+  "serverTimestamp",
+  "lastEditedTimestamp",
+  "deliveryTime",
 ]);
 
 /** Shared rules and counters while cleaning one file. */
@@ -52,7 +70,7 @@ export class CleanContext {
     elementsOut: 0,
     fixesIn: 0,
     fixesOut: 0,
-    removed: { inHole: 0, overnight: 0, thinned: 0, androidExtras: 0, memories: 0 },
+    removed: { inHole: 0, overnight: 0, thinned: 0, androidExtras: 0, memories: 0, unchecked: 0 },
     identifiersRemoved: 0,
   };
   private readonly lastKept = new Map<string, number>();
@@ -85,11 +103,16 @@ export class CleanContext {
     return h >= 22 || h < 6;
   }
 
-  /** Does [start, end] overlap any local 22:00-06:00 window by at least `minMs`? */
+  /** Does [start, end] overlap the local 22:00-06:00 windows by at least `minMs` in total? */
   overlapsNight(start: number, end: number, off: number, minMs = 60 * MINUTE): boolean {
+    const local0 = start + off * MINUTE;
+    const local1 = end + off * MINUTE;
     let ms = 0;
-    for (let t = start; t < end; t += 15 * MINUTE) {
-      if (this.isNight(t, off)) ms += Math.min(15 * MINUTE, end - t);
+    // Night k runs from 22:00 on local day k-1 to 06:00 on local day k.
+    for (let k = Math.floor((local0 + 2 * HOUR) / DAY); k * DAY - 2 * HOUR < local1; k++) {
+      const a = Math.max(local0, k * DAY - 2 * HOUR);
+      const b = Math.min(local1, k * DAY + 6 * HOUR);
+      if (b > a) ms += b - a;
       if (ms >= minMs) return true;
     }
     return false;
@@ -177,7 +200,7 @@ export class CleanContext {
     if (!isObj(node)) return;
     for (const k of Object.keys(node)) {
       const v = node[k];
-      if (this.o.removeIds && ID_KEYS.has(k)) {
+      if (ALWAYS_DROP_KEYS.has(k) || (this.o.removeIds && ID_KEYS.has(k))) {
         Reflect.deleteProperty(node, k);
         this.stats.identifiersRemoved++;
         continue;
