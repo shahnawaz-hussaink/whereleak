@@ -70,6 +70,30 @@ one is phrased as a guess:
 
 **The output is safer, never "anonymous".**
 
+## For companies: the leak test
+
+How often can a stranger find where your users live, in your masked
+location data? The leak test answers that across many users at once, and
+shows counts and shares only, never coordinates.
+
+```
+whereleak leaktest trips.masked.csv --original trips.csv --fail-above 5
+```
+
+- **With `--original`:** each user's home and workplace are found in the
+  original, then six attacks try to find them again in the masked file. On
+  the invented 20-user sample, after whereleak's own default cleaning, 3 of
+  20 homes (15%) were still found within 150 m.
+- **Without it:** a place counts as exposed when it can be found with
+  medium or high confidence (16 of 20 homes in the raw sample).
+- `--fail-above` exits with code 3 when too many homes are exposed.
+
+Three ways to run it:
+
+- **The command-line tool:** free, on your own machines.
+- **The GitHub Action:** free, on your CI runner. See [docs/github-action.md](docs/github-action.md).
+- **The hosted API:** paid, with Razorpay in test mode only for now. See [docs/api.md](docs/api.md).
+
 ## The web app
 
 - **Stranger's report:** each finding starts under a black bar. Reveal them
@@ -131,7 +155,7 @@ is not a tool for looking up or tracking another person.
 
 ```
 pnpm dev         # the web app, on this computer
-pnpm test        # unit tests (engine, sample generator, CLI, web helpers)
+pnpm test        # unit tests (engine, sample generator, CLI and Action, web helpers, API)
 pnpm e2e         # browser tests, including the no-upload privacy test
 pnpm lighthouse  # performance and accessibility scores (needs Chrome)
 pnpm accuracy    # home/work accuracy on 240 invented people
@@ -145,6 +169,8 @@ The project is a pnpm workspace in TypeScript (strict):
 - **`packages/engine`:** pure functions, with no browser or Node APIs.
 - **`packages/sample`:** the invented-person generator. It shares no code with the engine.
 - **`packages/cli`:** the command-line tool.
+- **`apps/api`:** the business API (Fastify, SQLite built into Node). Totals only, never coordinates.
+- **`action.yml`, `action/`:** the GitHub Action, built from `packages/cli`.
 - **`apps/web`:** React and Vite. The engine runs in a Web Worker; MapLibre loads only for an opted-in street map.
 
 See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).

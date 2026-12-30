@@ -6,7 +6,8 @@ Promise: "See what your location data gives away, then fix it."
 - Phase 0 (setup): done. The folder, git init, .gitignore (Timeline*.json etc.) and .nvmrc (Node 26 LTS) exist.
 - Phase 1 (engine, CLI): done, merged in PR #1.
 - Phase 2 (web): done, merged in PR #2.
-- Phase 3 (market research, company pages, booking form, Phase 2 gaps): built on feat/site, waiting for approval.
+- Phase 3 (market research, company pages, booking form, Phase 2 gaps): done, merged in PR #3.
+- Phase 4 (leak test, CLI, GitHub Action, API, Razorpay test mode): built on feat/api, waiting for approval.
 
 ## Repo layout (pnpm workspace, TypeScript strict)
 ```
@@ -14,7 +15,7 @@ packages/engine   parse → normalise → analyse → clean → attack. Pure TS,
 packages/sample   invented-person generator (public landmarks, seeded RNG), fixtures for every format
 packages/cli      npx whereleak check|clean <file>
 apps/web          React + Vite, engine in a Web Worker, MapLibre loaded on demand
-apps/api          Fastify + Postgres (Phase 4 only)
+apps/api          Fastify + SQLite (node:sqlite); totals only, never coordinates
 ```
 
 ## Phase 1: engine (now)
