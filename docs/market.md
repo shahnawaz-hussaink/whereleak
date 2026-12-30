@@ -129,8 +129,10 @@ Indian startups usually buy. Nothing here comes from interviews yet.
 asked for this to be said plainly). Anything that runs entirely in the page,
 such as a future multi-file comparison or PDF export, can be unlocked by a
 determined user who edits the page's code, because there is no server to
-check payment. That's acceptable for a ₹199 convenience. API, leak-test and
-GitHub Action features will be enforced on the server in Phase 4.
+check payment. That's acceptable for a ₹199 convenience. The hosted API's
+leak tests and reports check payment on the server. The CLI and the GitHub
+Action run on the company's own machines and are free, so there is nothing
+there to bypass.
 
 ## 6. Verdict
 

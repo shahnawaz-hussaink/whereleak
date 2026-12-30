@@ -28,6 +28,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "@whereleak/engine": "workspace:*",
     "@whereleak/sample": "workspace:*",
+    "gifenc": "^1.0.3",
     "vite": "^8.4.6"
   }
 }
