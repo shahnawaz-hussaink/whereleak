@@ -52,8 +52,10 @@ export async function runAction(env: Env, io: IO): Promise<number> {
     io.out("::error title=whereleak::The 'file' input is required.\n");
     return 1;
   }
-  const args = ["leaktest", file, "--json", "--fail-above", limitText, "--tz", tz];
-  if (original) args.push("--original", original);
+  // "--opt=value" and "--" before the file: an input starting with "-" stays a value, never an option.
+  const args = ["leaktest", "--json", `--fail-above=${limitText}`, `--tz=${tz}`];
+  if (original) args.push(`--original=${original}`);
+  args.push("--", file);
   let out = "";
   let err = "";
   const code = await run(args, { out: (s) => (out += s), err: (s) => (err += s) });

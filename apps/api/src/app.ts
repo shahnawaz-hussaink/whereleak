@@ -125,8 +125,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
 
   /** Paid access, checked on the server: a valid key, an active plan, and quota left this month. */
   async function requireAccount(req: FastifyRequest): Promise<void> {
-    const h = req.headers.authorization ?? "";
-    const key = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+    // The scheme name is case-insensitive (RFC 7235).
+    const key = /^bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
     const account = key ? store.accountByKeyHash(hashKey(key)) : null;
     if (!account) throw new HttpError(401, "Send a valid API key as: Authorization: Bearer wl_…");
     if (account.paidUntil <= now()) throw new HttpError(402, "This account's paid access has ended. Renew to continue.");
@@ -278,19 +278,23 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       const raw = typeof req.body === "string" ? req.body : "";
       const sig = req.headers["x-razorpay-signature"];
       if (!webhookSignatureValid(config.razorpay.webhookSecret, raw, typeof sig === "string" ? sig : undefined)) throw new HttpError(400, "Bad signature.");
-      const eventId = req.headers["x-razorpay-event-id"];
-      if (typeof eventId === "string" && eventId && !store.firstTimeEvent(eventId, now())) return reply.send({ ok: true, duplicate: true });
+      const header = req.headers["x-razorpay-event-id"];
+      const eventId = typeof header === "string" && header ? header : null;
+      if (eventId && store.seenEvent(eventId)) return reply.send({ ok: true, duplicate: true });
       let event: { event?: string; payload?: { payment_link?: { entity?: { id?: string; status?: string; amount_paid?: number; reference_id?: string } } } };
       try {
         event = JSON.parse(raw);
       } catch {
         throw new HttpError(400, "Bad JSON.");
       }
+      if (typeof event !== "object" || event === null || Array.isArray(event)) throw new HttpError(400, "Expected a JSON object.");
       if (event.event === "payment_link.paid") {
         const e = event.payload?.payment_link?.entity;
         const p = e?.id ? store.payment(e.id) : null;
         if (p && e?.status === "paid" && Number(e.amount_paid ?? 0) >= p.amountPaise && e.reference_id === p.referenceId) activate(p.linkId);
       }
+      // Recorded only after the event was handled, so a delivery that failed can be retried.
+      if (eventId) store.recordEvent(eventId, now());
       return reply.send({ ok: true });
     });
   });

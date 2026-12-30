@@ -174,10 +174,14 @@ export class Store {
     return Number(r.changes) === 1;
   }
 
-  /** Record a webhook event id. Returns false if it was seen before. */
-  firstTimeEvent(id: string, now: number): boolean {
-    const r = this.db.prepare("insert or ignore into webhook_events (id, received_at) values (?, ?)").run(id, now);
-    return Number(r.changes) === 1;
+  /** Whether a webhook event id was handled before. */
+  seenEvent(id: string): boolean {
+    return this.db.prepare("select 1 from webhook_events where id = ?").get(id) !== undefined;
+  }
+
+  /** Remember a handled webhook event id (safe to call twice). */
+  recordEvent(id: string, now: number): void {
+    this.db.prepare("insert or ignore into webhook_events (id, received_at) values (?, ?)").run(id, now);
   }
 
   transaction<T>(fn: () => T): T {
