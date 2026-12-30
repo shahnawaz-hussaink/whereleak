@@ -9,10 +9,12 @@ import {
   describeWarnings,
   en,
   evaluateCleaning,
+  leakTest,
   planHoles,
   secureRandom,
   suggestPlaces,
   type Evaluation,
+  type LeakTestResult,
   type ParseResult,
   type Report,
   type SensitivePlace,
@@ -35,6 +37,7 @@ Everything runs on this computer. Nothing is uploaded.
 Usage
   whereleak check <file> [--tz <zone>] [--json] [--all]
   whereleak clean <file> [-o <out>] [options]
+  whereleak leaktest <file> [--original <file>] [--fail-above <percent>] [--json]
 
 Files
   Google Timeline (iPhone or Android export), Takeout Records.json or
@@ -53,9 +56,17 @@ Clean options
   --keep-ids              Keep place IDs, labels, names and addresses
   --keep-android-extras   Keep Android raw signals (incl. Wi-Fi scans) and profile
 
+Leak test (for companies: many users in one file)
+  --original <file>       The same users before masking. Each place found in it is
+                          attacked in <file>; without it, a place counts as exposed
+                          when it's found with medium or high confidence
+  --fail-above <percent>  Exit with code 3 if more than this share of users' homes
+                          are exposed (for CI)
+  Results show counts and shares only, never coordinates.
+
 Common
   --tz <zone>             Time zone for files that don't record one (default: this computer's)
-  --json                  Machine-readable output (check only)
+  --json                  Machine-readable output (check and leaktest)
   --all                   List every person in a multi-user file
 
 Only check data that is yours, or that you have the right to check.
@@ -81,6 +92,8 @@ export async function run(argv: string[], io: IO): Promise<number> {
         "keep-ids": { type: "boolean" },
         "keep-android-extras": { type: "boolean" },
         force: { type: "boolean" },
+        original: { type: "string" },
+        "fail-above": { type: "string" },
         tz: { type: "string" },
         json: { type: "boolean" },
         all: { type: "boolean" },
@@ -103,11 +116,12 @@ export async function run(argv: string[], io: IO): Promise<number> {
     return cmd || o.help ? 0 : 2;
   }
   try {
-    if (cmd !== "check" && cmd !== "clean") throw new UsageError(`Unknown command "${cmd}". Use "check" or "clean".`);
+    if (cmd !== "check" && cmd !== "clean" && cmd !== "leaktest") throw new UsageError(`Unknown command "${cmd}". Use "check", "clean" or "leaktest".`);
     if (!file) throw new UsageError(`Give a file to ${cmd}.`);
     if (!existsSync(file) || !statSync(file).isFile()) throw new UsageError(`Can't find the file ${file}.`);
     const tz = timeZone(o.tz);
     if (cmd === "check") return await check(file, tz, o, io);
+    if (cmd === "leaktest") return await leaktest(file, tz, o, io);
     return await clean(file, tz, o, io);
   } catch (e) {
     if (e instanceof UsageError) {
@@ -209,6 +223,48 @@ function crowdReport(reports: Report[], all: boolean): string {
 
 function pct(x: number): string {
   return `${Math.round(x * 100)}%`;
+}
+
+// ------------------------------------------------------------------- leaktest
+
+/** Exit code when --fail-above is exceeded, distinct from errors (1) and usage (2). */
+export const LEAK_EXIT = 3;
+
+async function leaktest(file: string, tz: string, o: { original?: string; "fail-above"?: string; json?: boolean }, io: IO): Promise<number> {
+  const limit = num(o["fail-above"], "fail-above", 0, 100);
+  if (o.original !== undefined && (!existsSync(o.original) || !statSync(o.original).isFile())) throw new UsageError(`Can't find the file ${o.original}.`);
+  const masked = await parseFile(file, tz);
+  const original = o.original !== undefined ? await parseFile(o.original, tz) : undefined;
+  const r = leakTest(masked, original);
+  const over = limit !== undefined && r.home.share * 100 > limit;
+  if (o.json) {
+    io.out(JSON.stringify({ file: basename(file), original: o.original !== undefined ? basename(o.original) : null, failAbove: limit ?? null, failed: over, result: r }, null, 2) + "\n");
+  } else {
+    io.out(leakText(file, r, o.original));
+    if (limit !== undefined)
+      io.out(over ? `\nFAILED: ${pct(r.home.share)} of homes exposed, above the limit of ${limit}%.\n` : `\nPassed: ${pct(r.home.share)} of homes exposed, within the limit of ${limit}%.\n`);
+  }
+  return over ? LEAK_EXIT : 0;
+}
+
+function leakText(file: string, r: LeakTestResult, original: string | undefined): string {
+  const n = r.users;
+  let out = `\nLeak test: ${basename(file)}${original ? ` against ${basename(original)}` : ""}\n${n} users.\n\n`;
+  const line = (label: string, t: LeakTestResult["home"]) =>
+    r.mode === "compare"
+      ? `${label}: found within ${r.foundM} m for ${t.exposed} of ${n} users (${pct(t.share)}); narrowed to within ${r.closeM} m for ${t.close} more.\n`
+      : `${label}: found with medium or high confidence for ${t.exposed} of ${n} users (${pct(t.share)}).\n`;
+  out += line("Homes", r.home) + line("Workplaces", r.work);
+  if (r.mode === "compare" && r.byAttack) {
+    out += "\nHomes found within " + r.foundM + " m, by attack:\n";
+    for (const [id, count] of Object.entries(r.byAttack)) out += `  ${String(count).padStart(4)}  ${en.attackName[id as keyof typeof en.attackName]}\n`;
+    if (r.removedUsers) out += `\n${r.removedUsers} users have no data left in the masked file, so they count as not exposed.\n`;
+    out += "\nA place counts as found when any of the six attacks lands within " + r.foundM + " m of where it was in the original.\n";
+  } else {
+    out += "\nWithout --original this measures how confidently each place can be guessed, not whether the guess is right.\nAdd --original <file> to attack the masked file against the unmasked one.\n";
+  }
+  out += "These are measurements from known attacks; a cleverer attacker could do better. Not legal advice.\n";
+  return out;
 }
 
 // ---------------------------------------------------------------------- clean
