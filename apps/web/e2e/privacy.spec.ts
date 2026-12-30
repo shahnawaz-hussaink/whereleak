@@ -47,7 +47,7 @@ for (const [kind, name] of [
     const download = page.waitForEvent("download");
     await page.getByRole("link", { name: /^Download / }).click();
     expect((await download).suggestedFilename()).toContain(".safer");
-    await page.getByRole("button", { name: "Play" }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.waitForTimeout(500);
 
     expect(seen.length).toBeGreaterThan(0);
