@@ -26,8 +26,13 @@ export function isAddress(a: string): boolean {
 /** Bookings are open only when a valid address is configured. */
 export const bookingsOpen = (to: string): boolean => isAddress(to);
 
+/** Lone surrogates become U+FFFD, so the text can always be URL-encoded. */
+const wellFormed = (s: string) => s.replace(/\p{Cs}/gu, "\uFFFD");
+/** The first `n` characters, never splitting an emoji or other two-part character. */
+const cut = (s: string, n: number) => Array.from(s).slice(0, n).join("");
+
 /** One line, trimmed, with control characters removed (so nothing can add headers or lines). */
-const line = (s: string) => s.replace(/\p{Cc}+/gu, " ").trim().slice(0, 200);
+const line = (s: string) => cut(wellFormed(s).replace(/\p{Cc}+/gu, " ").trim(), 200);
 
 export function bookingText(b: Booking): { subject: string; body: string } {
   const clean: Booking = {
@@ -38,7 +43,7 @@ export function bookingText(b: Booking): { subject: string; body: string } {
     kind: line(b.kind),
     users: line(b.users),
     when: line(b.when),
-    notes: b.notes.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n]+/gu, " ").trim().slice(0, MAX_NOTES),
+    notes: cut(wellFormed(b.notes).replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n]+/gu, " ").trim(), MAX_NOTES),
   };
   return { subject: site.book.subject(clean.company), body: site.book.body(clean) };
 }
