@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>whereleak leak test sample</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color:#111;background:#f7f4ec}h1{font:900 2rem/1.1 Georgia,serif}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid #1113}.note{border-left:4px solid #ffe500;padding-left:.75rem}</style>
+</head><body>
+<h1>Location leak test</h1>
+<p class="note"><strong>Sample report, made from invented data.</strong> The 20 users are invented people whose places are public landmarks, not real customers. Their trips were cleaned with whereleak's default settings, then attacked. Real data is messier, so real results will differ.</p>
+<p>Report sample · 2026-12-30 10:09 UTC · 20 users · masked data attacked against the original</p>
+<table><thead><tr><th></th><th>Exposed</th><th>Share of users</th><th>Narrowed to 500 m</th></tr></thead>
+<tbody><tr><td>Homes</td><td>2 of 20</td><td><strong>10%</strong></td><td>11</td></tr><tr><td>Workplaces</td><td>0 of 20</td><td><strong>0%</strong></td><td>0</td></tr></tbody></table>
+
+<h2>Homes found by each attack</h2><table><thead><tr><th>Attack</th><th>Homes within 150 m</th></tr></thead><tbody><tr><td>Run the home finder again</td><td>0</td></tr><tr><td>Look for the edge of the removed circle</td><td>0</td></tr><tr><td>Last point before and first point after each night</td><td>0</td></tr><tr><td>Extend vanishing trips by the default circle size</td><td>2</td></tr><tr><td>Where trips most often start and stop</td><td>0</td></tr><tr><td>Labels and place IDs still in the file</td><td>0</td></tr></tbody></table>
+<h2>Method</h2><p>Each user's likely home and workplace were found in the original data. Six attacks then tried to find them again in the masked data. A place counts as exposed when any attack landed within 150 m, and as narrowed down within 500 m.</p>
+<h2>Limits</h2><ul><li>These results come from the attacks whereleak knows. A cleverer attacker could do better, so a low number is good news, not a guarantee.</li><li>The data was processed in memory and not kept. This report holds totals only; no location or user identifier was stored.</li></ul>
+<p class="note">This is a measurement, not legal advice, and it doesn't certify compliance with the DPDP Act or any other law. Have a lawyer review your obligations.</p>
+</body></html>

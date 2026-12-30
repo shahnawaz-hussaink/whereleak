@@ -10,7 +10,8 @@
     "build": "node build.mjs",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json",
-    "key:create": "tsx scripts/create-key.ts"
+    "key:create": "tsx scripts/create-key.ts",
+    "report:sample": "tsx scripts/sample-report.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^10.1.10",
