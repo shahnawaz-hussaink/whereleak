@@ -62,6 +62,9 @@ test("pricing keeps a person's own check free and sells nothing that isn't built
   await expect(plans.nth(2).getByRole("link")).toHaveCount(0);
   await page.getByText("Could someone get paid features for free?").click();
   await expect(page.getByText("could be unlocked by someone who edits the page's code", { exact: false })).toBeVisible();
+  await expect(plans.nth(2)).not.toContainText("GitHub Action");
+  await page.getByText("What's free for companies?").click();
+  await expect(page.getByText("The command-line leak test and the GitHub Action are free and open source", { exact: false })).toBeVisible();
 });
 
 test("the business page offers the invented 20-user sample from this site", async ({ page, baseURL }) => {

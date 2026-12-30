@@ -1,0 +1,23 @@
+{
+  "name": "@whereleak/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "whereleak business API: leak tests over HTTP, processed in memory. Only totals are stored, never coordinates.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "build": "node build.mjs",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "key:create": "tsx scripts/create-key.ts"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^10.1.10",
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "@whereleak/engine": "workspace:*",
+    "@whereleak/sample": "workspace:*"
+  }
+}

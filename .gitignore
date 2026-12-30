@@ -34,3 +34,8 @@ test-results/
 # Large generated benchmark files
 packages/sample/fixtures/big-*
 .lighthouseci/
+
+# API database (accounts, hashed keys, totals)
+*.db
+*.db-wal
+*.db-shm
