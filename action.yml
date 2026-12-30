@@ -1,0 +1,34 @@
+name: whereleak leak test
+description: Fail a build when a location dataset lets a stranger find too many users' homes. Runs on the runner; nothing is uploaded.
+author: whereleak
+branding:
+  icon: map-pin
+  color: yellow
+inputs:
+  file:
+    description: Path to the dataset to test (CSV with user_id,timestamp,lat,lng, or any format whereleak reads).
+    required: true
+  original:
+    description: Optional path to the same users before masking. With it, every place found in the original is attacked in `file`.
+    required: false
+    default: ""
+  fail-above:
+    description: Fail when more than this percentage of users' homes are exposed.
+    required: false
+    default: "5"
+  timezone:
+    description: Time zone for files that don't record one, such as Asia/Kolkata.
+    required: false
+    default: "UTC"
+outputs:
+  users:
+    description: Number of users in the dataset.
+  home-share:
+    description: Percentage of users whose home is exposed, one decimal place.
+  work-share:
+    description: Percentage of users whose workplace is exposed, one decimal place.
+  failed:
+    description: "\"true\" when home-share is above fail-above."
+runs:
+  using: node24
+  main: action/index.mjs

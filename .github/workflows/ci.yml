@@ -62,3 +62,45 @@ jobs:
           name: lighthouse
           path: apps/web/.lighthouseci
           retention-days: 7
+
+  action:
+    # The GitHub Action, run for real on the invented 20-user sample.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: The committed action bundle matches the source
+        run: |
+          pnpm --filter whereleak build
+          git diff --exit-code action/index.mjs
+      - name: Passes within a loose limit
+        id: loose
+        uses: ./
+        with:
+          file: packages/sample/fixtures/sample-company-20-users.csv
+          fail-above: "100"
+          timezone: Asia/Kolkata
+      - name: Fails above a strict limit
+        id: strict
+        continue-on-error: true
+        uses: ./
+        with:
+          file: packages/sample/fixtures/sample-company-20-users.csv
+          fail-above: "0"
+          timezone: Asia/Kolkata
+      - name: Check both outcomes
+        env:
+          LOOSE_FAILED: ${{ steps.loose.outputs.failed }}
+          STRICT_OUTCOME: ${{ steps.strict.outcome }}
+          STRICT_FAILED: ${{ steps.strict.outputs.failed }}
+          USERS: ${{ steps.loose.outputs.users }}
+        run: |
+          test "$LOOSE_FAILED" = "false"
+          test "$STRICT_OUTCOME" = "failure"
+          test "$STRICT_FAILED" = "true"
+          test "$USERS" = "20"
