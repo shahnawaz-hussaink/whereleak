@@ -4,7 +4,8 @@ Promise: "See what your location data gives away, then fix it."
 
 ## Status
 - Phase 0 (setup): done. The folder, git init, .gitignore (Timeline*.json etc.) and .nvmrc (Node 26 LTS) exist.
-- Phase 1: waiting for approval.
+- Phase 1 (engine, CLI): done, merged in PR #1.
+- Phase 2 (web): built on feat/web, waiting for approval.
 
 ## Repo layout (pnpm workspace, TypeScript strict)
 ```
@@ -51,5 +52,5 @@ apps/api          Fastify + Postgres (Phase 4 only)
 ## Phase 5: launch kit
 
 ## Ground rules
-- Claude never runs git commit/push. Each phase ends with a suggested commit message for the owner.
+- Claude commits and pushes on feature branches (Conventional Commits) and opens PRs. The owner reviews and merges; Claude never merges.
 - No legal-compliance claims. Recommend a lawyer review.

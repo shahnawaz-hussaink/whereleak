@@ -24,8 +24,33 @@ pnpm bench packages/sample/fixtures/big-records-100mb.json
 
 ## In the browser
 
-Not measured yet. Phase 2 records the time for a 100 MB file in a Web Worker,
-on a mid-range laptop and a mid-range phone.
+Apple M3, 16 GB, headless Chromium 161 via Playwright (`apps/web/e2e/perf.spec.ts`),
+production build. File: `big-records-100mb.json` (113 MB, 815,784 records, one invented person over many years).
+
+| Step | Time |
+|---|---|
+| Hand the file to the worker | 0.02 s |
+| Read and analyse | 2.3 s |
+| Make the safer copy, re-read it and run all attacks before and after | 7.4 s |
+| Longest main-thread task during all of it | none over 50 ms (0 long tasks) |
+| One animation frame while reading | 10 ms |
+
+Before the attacks were sped up (grid-indexed clustering and nearest-data
+search, a 5,000-point sample of trip ends for the hole-edge search), cleaning
+and attacking this file took 59 s. The speed-up did not change which attacks
+find what on the 100 MB file. On the invented office workers, homes found
+within 150 m stayed at 3%, but "narrowed to within 500 m" rose from about a
+third to 43%, most likely because the nearest-data search no longer ignores
+data beyond 3.5 km.
+
+A mid-range phone has not been measured yet.
+
+## Lighthouse
+
+`pnpm lighthouse` (mobile settings, 3 runs, production build), December 2026:
+performance 98, accessibility 100, best practices 100, SEO 91. SEO loses
+points only because Lighthouse fetches `robots.txt` from inside the page, and
+the page's privacy policy forbids all connections. Crawlers are not affected.
 
 ## Accuracy and privacy
 
