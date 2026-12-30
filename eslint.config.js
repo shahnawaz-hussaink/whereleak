@@ -1,13 +1,14 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/fixtures/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/fixtures/**", "**/playwright-report/**", "**/test-results/**", "**/.lighthouseci/**"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
-    files: ["**/*.ts"],
+    files: ["**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-non-null-assertion": "off",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
@@ -15,8 +16,15 @@ export default tseslint.config(
   },
   {
     // Tooling, tests and the CLI run in Node.
-    files: ["packages/cli/**", "packages/sample/**", "**/test/**", "**/scripts/**", "*.config.*"],
+    files: ["packages/cli/**", "packages/sample/**", "**/test/**", "**/scripts/**", "**/e2e/**", "**/*.config.*"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The web app runs in the browser (and its engine in a Web Worker).
+    files: ["apps/web/src/**"],
+    languageOptions: { globals: { ...globals.browser, ...globals.worker } },
+    plugins: { "react-hooks": reactHooks },
+    rules: reactHooks.configs.recommended.rules,
   },
   {
     // The engine must stay pure: no browser or Node APIs, so it runs the same

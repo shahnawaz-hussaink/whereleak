@@ -15,13 +15,17 @@
     "sample": "pnpm --filter @whereleak/sample generate",
     "bench": "pnpm --filter @whereleak/engine bench",
     "accuracy": "pnpm --filter @whereleak/engine accuracy",
-    "privacy": "pnpm --filter @whereleak/engine privacy"
+    "privacy": "pnpm --filter @whereleak/engine privacy",
+    "dev": "pnpm --filter @whereleak/web dev",
+    "e2e": "pnpm --filter @whereleak/web e2e",
+    "lighthouse": "pnpm --filter @whereleak/web lighthouse"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",

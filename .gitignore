@@ -33,3 +33,4 @@ test-results/
 
 # Large generated benchmark files
 packages/sample/fixtures/big-*
+.lighthouseci/

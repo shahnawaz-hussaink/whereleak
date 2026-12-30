@@ -8,12 +8,21 @@ copy and see, honestly, what can still be found.
 
 Everything runs on your own device. Files are never uploaded.
 
-> Status: early development. The engine and CLI work; the web app comes next.
+> Status: early development. The engine, CLI and web app work; nothing is hosted yet.
 
 ## Try it
 
+In the browser:
+
 ```
 pnpm install
+pnpm dev
+```
+
+Then open the address it prints. The first screen shows an invented person;
+choose your own file below it. Or from the command line:
+
+```
 pnpm build
 node packages/cli/dist/cli.js check packages/sample/fixtures/sample-android-timeline-export.json
 ```
@@ -57,6 +66,28 @@ one is phrased as a guess:
 
 **The output is safer, never "anonymous".**
 
+## The web app
+
+- **Stranger's report:** each finding starts under a black bar. Reveal them
+  one at a time, with the reasons and the caveats for each guess.
+- **How few points:** a slider hands a stranger only 3 to 500 random points
+  from your file and shows how often a crude guess still lands on your home.
+  On an invented office worker, 10 random points were enough most of the time.
+- **Safer copy:** choose what to remove, download the same kind of file, and
+  see each of the six attacks replayed against it.
+
+**Privacy in the browser:**
+
+- The file is read by a Web Worker in the page and never uploaded. A browser
+  test records every request while a file is checked, cleaned and downloaded,
+  and fails if any carries the file's name, coordinates or contents. It also
+  checks that the app keeps working with the network switched off.
+- The page's Content-Security-Policy allows no outside connections at all.
+- No analytics, no trackers and no web fonts.
+- Maps are points-only by default, drawn over a bundled coastline. A street
+  map is offered only when the site has its own tile file configured
+  (`VITE_TILES_URL`, a PMTiles file), and it loads only after the person agrees.
+
 ## Honest limits
 
 These are measured numbers. Rerun them with `pnpm accuracy`, `pnpm privacy` and `pnpm bench`.
@@ -68,10 +99,10 @@ These are measured numbers. Rerun them with `pnpm accuracy`, `pnpm privacy` and 
   - **Invented data is tidier than real life, even with the noise we add.** Real-world accuracy is unknown until people test their own files.
 - **What still leaks after cleaning** (30 invented office workers, default settings):
   - About 3% still have their home found within 150 m by at least one attack.
-  - About a third are still narrowed to within 500 m.
+  - About 43% are still narrowed to within 500 m (a few streets).
   - The removed area itself shows there is something there.
 - **Usefulness lost:** hiding home and work removes most points (about 60%), because that's where people spend most of their time.
-- **Speed (Node, Apple M3):** 113 MB parses in 1.5 s and is analysed in 0.9 s. Memory stays near 80 MB, even at 338 MB. Browser timing is still to come.
+- **Speed (Apple M3):** in the browser, a 113 MB file is analysed in 2.3 s and cleaned and attacked in 7.4 s, without the page ever freezing. In Node it parses in 1.5 s with memory near 80 MB, even at 338 MB. Phones will be slower; not measured yet.
 - **Time zones:** `Records.json`, Semantic History and GPX don't record local time. The tool assumes your computer's zone and says so.
 - **Not legal advice:** nothing here claims compliance with any law, including India's DPDP Act. Anyone using this for compliance should have a lawyer review their process.
 
@@ -83,7 +114,10 @@ is not a tool for looking up or tracking another person.
 ## Development
 
 ```
+pnpm dev         # the web app, on this computer
 pnpm test        # unit tests (engine, sample generator, CLI)
+pnpm e2e         # browser tests, including the no-upload privacy test
+pnpm lighthouse  # performance and accessibility scores (needs Chrome)
 pnpm accuracy    # home/work accuracy on 240 invented people
 pnpm privacy     # what each attack still finds after cleaning
 pnpm sample      # regenerate sample files; --big 100 for a 100 MB file
@@ -95,6 +129,7 @@ The project is a pnpm workspace in TypeScript (strict):
 - **`packages/engine`:** pure functions, with no browser or Node APIs.
 - **`packages/sample`:** the invented-person generator. It shares no code with the engine.
 - **`packages/cli`:** the command-line tool.
+- **`apps/web`:** React and Vite. The engine runs in a Web Worker; MapLibre loads only for an opted-in street map.
 
 See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

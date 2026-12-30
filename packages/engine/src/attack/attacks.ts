@@ -18,6 +18,19 @@ export interface AttackResult {
   verdict: Verdict;
   /** How many observations the attack used. */
   evidence: number;
+  /** What the attack looked at, for drawing a replay (at most MAX_CLUES points). */
+  clues: LatLng[];
+  /** The circle it believes hides the place, when it has one. */
+  ring?: LatLng & { radiusM: number };
+}
+
+/** Clues kept per attack: enough to draw, small enough to send between threads. */
+export const MAX_CLUES = 300;
+
+function thin(pts: LatLng[]): LatLng[] {
+  if (pts.length <= MAX_CLUES) return pts;
+  const step = pts.length / MAX_CLUES;
+  return Array.from({ length: MAX_CLUES }, (_, i) => pts[Math.floor(i * step)]!);
 }
 
 /** Within this distance a stranger has effectively found the place. */
@@ -64,7 +77,13 @@ export function runAttacks(d: Dataset, labels: FileLabel[], target: LatLng, kind
 function rerunFinder(d: Dataset, target: LatLng, kind: "home" | "work"): AttackResult {
   const r = analyse(d);
   const f = kind === "home" ? r.home : r.work;
-  return { id: "rerun_finder", ...verdict(f, target), evidence: f?.evidence.count ?? 0 };
+  return {
+    id: "rerun_finder",
+    ...verdict(f, target),
+    evidence: f?.evidence.count ?? 0,
+    clues: [],
+    ...(f ? { ring: { lat: f.lat, lng: f.lng, radiusM: f.radiusM } } : {}),
+  };
 }
 
 /**
@@ -73,24 +92,15 @@ function rerunFinder(d: Dataset, target: LatLng, kind: "home" | "work"): AttackR
  */
 function holeEdge(d: Dataset, ends: LatLng[], target: LatLng): AttackResult {
   const f = d.fixes;
-  if (ends.length < 6 || f.n < 10) return { id: "hole_edge", ...verdict(null, target), evidence: 0 };
+  if (ends.length < 6 || f.n < 10) return { id: "hole_edge", ...verdict(null, target), evidence: 0, clues: [] };
   const ref = ends[0]!;
   const m = metresPerDegree(ref.lat);
   const X = (lng: number) => (lng - ref.lng) * m.lng;
   const Y = (lat: number) => (lat - ref.lat) * m.lat;
 
   // Occupied 25 m cells: where data exists at all.
-  const occ = new Set<string>();
-  const occList: [number, number][] = [];
-  for (let i = 0; i < f.n; i++) {
-    const cx = Math.floor(X(f.lng[i]!) / 25);
-    const cy = Math.floor(Y(f.lat[i]!) / 25);
-    const k = cx + ":" + cy;
-    if (!occ.has(k)) {
-      occ.add(k);
-      occList.push([(cx + 0.5) * 25, (cy + 0.5) * 25]);
-    }
-  }
+  const occ = new Occupancy();
+  for (let i = 0; i < f.n; i++) occ.add(X(f.lng[i]!), Y(f.lat[i]!));
   const E = ends.map((e) => [X(e.lng), Y(e.lat)] as [number, number]);
 
   // Seed regions: the densest 500 m cells of trip ends.
@@ -105,22 +115,20 @@ function holeEdge(d: Dataset, ends: LatLng[], target: LatLng): AttackResult {
   }
   const top = [...seeds.values()].sort((a, b) => b.n - a.n).slice(0, 3);
 
-  let best: { x: number; y: number; score: number } | null = null;
+  let best: { x: number; y: number; r: number; score: number } | null = null;
   for (const s of top) {
     const sx = s.x / s.n;
     const sy = s.y / s.n;
-    const local = occList.filter(([x, y]) => Math.abs(x - sx) < 3500 && Math.abs(y - sy) < 3500);
-    const localEnds = E.filter(([x, y]) => Math.abs(x - sx) < 3000 && Math.abs(y - sy) < 3000);
+    const allLocal = E.filter(([x, y]) => Math.abs(x - sx) < 3000 && Math.abs(y - sy) < 3000);
+    // Years of data can hold 100k+ trip ends here; an even sample of 5,000 finds the same rim,
+    // and counts are scaled back up so the score means the same thing.
+    const keep = Math.ceil(allLocal.length / 5000);
+    const localEnds = keep > 1 ? allLocal.filter((_, i) => i % keep === 0) : allLocal;
     for (let gx = -1500; gx <= 1500; gx += 50) {
       for (let gy = -1500; gy <= 1500; gy += 50) {
         const cx = sx + gx;
         const cy = sy + gy;
-        let r2 = Infinity;
-        for (const [x, y] of local) {
-          const dd = (x - cx) ** 2 + (y - cy) ** 2;
-          if (dd < r2) r2 = dd;
-        }
-        const r = Math.sqrt(r2);
+        const r = occ.nearest(cx, cy, 2000);
         if (r < 150 || r > 2000) continue;
         let count = 0;
         let sectors = 0;
@@ -133,14 +141,61 @@ function holeEdge(d: Dataset, ends: LatLng[], target: LatLng): AttackResult {
         }
         let bits = 0;
         for (let b = sectors; b; b &= b - 1) bits++;
-        const score = count * (bits / 8);
-        if (!best || score > best.score) best = { x: cx, y: cy, score };
+        const score = count * keep * (bits / 8);
+        if (!best || score > best.score) best = { x: cx, y: cy, r, score };
       }
     }
   }
-  if (!best || best.score < 3) return { id: "hole_edge", ...verdict(null, target), evidence: 0 };
+  if (!best || best.score < 3) return { id: "hole_edge", ...verdict(null, target), evidence: 0, clues: [] };
   const est = { lat: ref.lat + best.y / m.lat, lng: ref.lng + best.x / m.lng };
-  return { id: "hole_edge", ...verdict(est, target), evidence: Math.round(best.score) };
+  const b = best;
+  const rim = E.filter(([x, y]) => {
+    const dd = Math.hypot(x - b.x, y - b.y);
+    return dd >= b.r - 10 && dd <= b.r + 120;
+  }).map(([x, y]) => ({ lat: ref.lat + y / m.lat, lng: ref.lng + x / m.lng }));
+  return { id: "hole_edge", ...verdict(est, target), evidence: Math.round(best.score), clues: thin(rim), ring: { ...est, radiusM: Math.round(best.r) } };
+}
+
+/** Occupied 25 m cells, bucketed by 250 m, for fast "nearest data" questions. */
+class Occupancy {
+  private readonly buckets = new Map<number, number[]>();
+  private readonly seen = new Set<number>();
+  private static key = (bx: number, by: number) => (bx + 1e6) * 2e6 + (by + 1e6);
+
+  add(x: number, y: number): void {
+    const cx = Math.floor(x / 25);
+    const cy = Math.floor(y / 25);
+    const k = Occupancy.key(cx, cy);
+    if (this.seen.has(k)) return;
+    this.seen.add(k);
+    const bk = Occupancy.key(Math.floor(cx / 10), Math.floor(cy / 10));
+    const list = this.buckets.get(bk);
+    const centre = [(cx + 0.5) * 25, (cy + 0.5) * 25];
+    if (list) list.push(...centre);
+    else this.buckets.set(bk, centre);
+  }
+
+  /** Distance to the nearest occupied cell centre, or Infinity if none within `maxM`. */
+  nearest(x: number, y: number, maxM: number): number {
+    const bx = Math.floor(x / 250);
+    const by = Math.floor(y / 250);
+    let best = Infinity;
+    for (let k = 0; k * 250 <= maxM + 250; k++) {
+      // Buckets in ring k are at least (k - 1) * 250 m away.
+      if ((k - 1) * 250 > best) break;
+      for (let dx = -k; dx <= k; dx++) {
+        for (let dy = -k; dy <= k; dy += dx === -k || dx === k ? 1 : 2 * k || 1) {
+          const list = this.buckets.get(Occupancy.key(bx + dx, by + dy));
+          if (!list) continue;
+          for (let i = 0; i < list.length; i += 2) {
+            const d = Math.hypot(list[i]! - x, list[i + 1]! - y);
+            if (d < best) best = d;
+          }
+        }
+      }
+    }
+    return best <= maxM ? best : Infinity;
+  }
 }
 
 /**
@@ -166,7 +221,7 @@ function nightEdges(d: Dataset, target: LatLng): AttackResult {
     pts.push({ lat: f.lat[i - 1]!, lng: f.lng[i - 1]! }, { lat: f.lat[i]!, lng: f.lng[i]! });
   }
   const c = densestCluster(pts, 1000);
-  return { id: "night_edges", ...verdict(c && c.n >= 3 ? c.centre : null, target), evidence: c?.n ?? 0 };
+  return { id: "night_edges", ...verdict(c && c.n >= 3 ? c.centre : null, target), evidence: c?.n ?? 0, clues: thin(c?.members ?? []) };
 }
 
 /**
@@ -210,13 +265,13 @@ function rimProjection(d: Dataset, target: LatLng): AttackResult {
     }
   }
   const c = densestCluster(proj, 400);
-  return { id: "rim_projection", ...verdict(c && c.n >= 3 ? c.centre : null, target), evidence: c?.n ?? 0 };
+  return { id: "rim_projection", ...verdict(c && c.n >= 3 ? c.centre : null, target), evidence: c?.n ?? 0, clues: thin(c?.members ?? []) };
 }
 
 /** 5. The most common place where runs of data begin or end. */
 function frequentTripEnds(ends: LatLng[], target: LatLng): AttackResult {
   const c = densestCluster(ends, 200);
-  return { id: "trip_ends", ...verdict(c && c.n >= 4 ? c.centre : null, target), evidence: c?.n ?? 0 };
+  return { id: "trip_ends", ...verdict(c && c.n >= 4 ? c.centre : null, target), evidence: c?.n ?? 0, clues: thin(c?.members ?? []) };
 }
 
 /** 6. Labels and place IDs left in the file: a place ID can be looked up directly. */
@@ -224,8 +279,10 @@ function labelsLeft(d: Dataset, labels: FileLabel[], target: LatLng): AttackResu
   let best: LatLng | null = null;
   let bestD = Infinity;
   let n = 0;
+  const seen: LatLng[] = [];
   const consider = (p: LatLng) => {
     n++;
+    seen.push({ lat: p.lat, lng: p.lng });
     const dd = distance(p.lat, p.lng, target.lat, target.lng);
     if (dd < bestD) {
       bestD = dd;
@@ -234,25 +291,62 @@ function labelsLeft(d: Dataset, labels: FileLabel[], target: LatLng): AttackResu
   };
   for (const l of labels) if (/home/i.test(l.label) || /work|office/i.test(l.label)) consider(l);
   for (const s of d.stays) if (s.placeId || (s.label && /home|work/i.test(s.label))) consider(s);
-  return { id: "labels_left", ...verdict(best, target), evidence: n };
+  return { id: "labels_left", ...verdict(best, target), evidence: n, clues: thin(seen) };
 }
 
-/** Greedy densest cluster of points within `radiusM` of a seed point. */
-function densestCluster(pts: LatLng[], radiusM: number): { centre: LatLng; n: number } | null {
+/**
+ * Greedy densest cluster: the seed point with the most others within
+ * `radiusM`. Points are bucketed in a grid of `radiusM` cells, so each seed
+ * only looks at its 3x3 neighbourhood (distances are local flat-earth, which
+ * is exact enough at these scales).
+ */
+export function densestCluster(pts: LatLng[], radiusM: number): { centre: LatLng; n: number; members: LatLng[] } | null {
   if (pts.length === 0) return null;
+  const m = metresPerDegree(pts[0]!.lat);
+  const cell = (p: LatLng) => [Math.floor((p.lng * m.lng) / radiusM), Math.floor((p.lat * m.lat) / radiusM)] as const;
+  const grid = new Map<string, LatLng[]>();
+  for (const p of pts) {
+    const [cx, cy] = cell(p);
+    const k = cx + ":" + cy;
+    const list = grid.get(k);
+    if (list) list.push(p);
+    else grid.set(k, [p]);
+  }
+  const r2 = radiusM * radiusM;
+  const near = (s: LatLng, out?: LatLng[]): number => {
+    const [cx, cy] = cell(s);
+    let n = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const list = grid.get(cx + dx + ":" + (cy + dy));
+        if (!list) continue;
+        for (const p of list) {
+          const ex = (p.lng - s.lng) * m.lng;
+          const ey = (p.lat - s.lat) * m.lat;
+          if (ex * ex + ey * ey <= r2) {
+            n++;
+            out?.push(p);
+          }
+        }
+      }
+    }
+    return n;
+  };
   const sample = pts.length > 2000 ? pts.filter((_, i) => i % Math.ceil(pts.length / 2000) === 0) : pts;
+  let best = sample[0]!;
   let bestN = 0;
-  let bestMembers: LatLng[] = [];
   for (const s of sample) {
-    const members = pts.filter((p) => distance(s.lat, s.lng, p.lat, p.lng) <= radiusM);
-    if (members.length > bestN) {
-      bestN = members.length;
-      bestMembers = members;
+    const n = near(s);
+    if (n > bestN) {
+      bestN = n;
+      best = s;
     }
   }
+  const members: LatLng[] = [];
+  near(best, members);
   const centre = {
-    lat: bestMembers.reduce((a, p) => a + p.lat, 0) / bestN,
-    lng: bestMembers.reduce((a, p) => a + p.lng, 0) / bestN,
+    lat: members.reduce((a, p) => a + p.lat, 0) / members.length,
+    lng: members.reduce((a, p) => a + p.lng, 0) / members.length,
   };
-  return { centre, n: bestN };
+  return { centre, n: members.length, members };
 }
