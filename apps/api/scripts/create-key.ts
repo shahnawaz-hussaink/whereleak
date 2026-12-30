@@ -9,7 +9,9 @@ import { Store } from "../src/db";
 import { hashKey, keyHint, newId, newKey } from "../src/keys";
 import { PLANS, isPlanId } from "../src/plans";
 
-const { values } = parseArgs({ options: { email: { type: "string" }, plan: { type: "string" }, days: { type: "string" } } });
+// pnpm passes the "--" in `key:create -- --email …` on to the script; drop it.
+const args = process.argv.slice(2).filter((a) => a !== "--");
+const { values } = parseArgs({ args, options: { email: { type: "string" }, plan: { type: "string" }, days: { type: "string" } } });
 const email = (values.email ?? "").trim().toLowerCase();
 if (!email.includes("@") || !isPlanId(values.plan)) {
   process.stderr.write("Usage: key:create --email <address> --plan check|business [--days N]\n");
