@@ -3,6 +3,9 @@ import { ZoneResolver, parseTime, resolveTime } from "../time";
 import type { Dataset, FileLabel, FixColumns, LatLng, Move, ParseStats, SkipReason, Stay } from "../types";
 import { parseCoord } from "./coords";
 
+/** No single visit or journey lasts over a month; longer ones are broken records. */
+export const MAX_SPAN_MS = 31 * 24 * 3_600_000;
+
 /** Growable columnar fix store. */
 export class FixBuilder {
   n = 0;
@@ -148,11 +151,12 @@ export class ParseSink {
   }
 
   stay(userId: string | null, s: Stay): void {
+    if (s.end - s.start > MAX_SPAN_MS) return this.skip("implausible_time");
     const u = this.user(userId);
     u.stays.push(s);
     // A stay is also two observations: arriving and leaving.
     u.fixes.push(s.start, s.off, s.lat, s.lng);
-    if (s.end > s.start) u.fixes.push(s.end, s.off, s.lat, s.lng);
+    if (s.end > s.start) u.fixes.push(s.end, s.endOff ?? s.off, s.lat, s.lng);
     this.stats.records++;
   }
 
@@ -168,6 +172,7 @@ export class ParseSink {
   }
 
   move(userId: string | null, m: Move): void {
+    if (m.end - m.start > MAX_SPAN_MS) return this.skip("implausible_time");
     const u = this.user(userId);
     u.moves.push(m);
     u.fixes.push(m.start, m.off, m.from.lat, m.from.lng);

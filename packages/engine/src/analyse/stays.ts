@@ -41,7 +41,9 @@ export function deriveStays(f: FixColumns, opts: StayOptions = {}): Stay[] {
     const start = f.t[i]!;
     const end = f.t[j - 1]!;
     if (end - start >= minDur) {
-      out.push({ lat: sLat / count, lng: sLng / count, start, end, off: f.off[i]!, source: "derived", maxGapMs: maxGap });
+      const off = f.off[i]!;
+      const endOff = f.off[j - 1]!;
+      out.push({ lat: sLat / count, lng: sLng / count, start, end, off, ...(endOff !== off ? { endOff } : {}), source: "derived", maxGapMs: maxGap });
       i = j;
     } else i++;
   }

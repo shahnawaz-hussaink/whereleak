@@ -1,10 +1,23 @@
 import type { ParseSink } from "./sink";
 
-/** Splits a CSV stream into rows, handling quotes, CRLF and newlines inside quotes. */
+/** No real row is this long; past it, an unclosed quote is swallowing the file. */
+export const MAX_CSV_ROW_CHARS = 1024 * 1024;
+
+/**
+ * Splits a CSV stream into rows. Follows RFC 4180: a quote only opens a
+ * quoted field at the very start of a field, so a stray quote such as
+ * 5ft 11" is plain text. A quoted field may hold commas and newlines; one
+ * that never closes is cut off at the next newline after 1 MB, so a single
+ * bad quote can't turn the rest of the file into one row.
+ */
 export class CsvScanner {
   private buf = "";
   private inQuote = false;
+  private fieldStart = true;
+  private quoteStart = -1;
   private scanFrom = 0;
+
+  constructor(private readonly maxRowChars = MAX_CSV_ROW_CHARS) {}
 
   feed(chunk: string): string[][] {
     this.buf += chunk;
@@ -18,34 +31,64 @@ export class CsvScanner {
   private drain(final: boolean): string[][] {
     const rows: string[][] = [];
     const b = this.buf;
+    const n = b.length;
     let lineStart = 0;
+    const emit = (endExclusive: number) => {
+      const line = b.slice(lineStart, endExclusive).replace(/\r$/, "");
+      if (line.trim() !== "") rows.push(splitCsvLine(line));
+    };
     let i = this.scanFrom;
-    for (; i < b.length; i++) {
+    for (; i < n; i++) {
       const c = b.charCodeAt(i);
-      if (c === 34) this.inQuote = !this.inQuote;
-      else if (c === 10 && !this.inQuote) {
-        const line = b.slice(lineStart, i).replace(/\r$/, "");
-        if (line.trim() !== "") rows.push(splitCsvLine(line));
-        lineStart = i + 1;
+      if (this.inQuote) {
+        if (c === 34) {
+          if (i + 1 >= n && !final) break; // can't tell "" from a closing quote yet
+          if (b.charCodeAt(i + 1) === 34) i++;
+          else this.inQuote = false;
+        } else if (i - lineStart > this.maxRowChars) {
+          // Unclosed quote: end this row at the first newline after the quote.
+          const nl = b.indexOf("\n", this.quoteStart);
+          if (nl < 0 || nl >= i) continue;
+          emit(nl);
+          lineStart = nl + 1;
+          i = nl;
+          this.inQuote = false;
+          this.fieldStart = true;
+        }
+        continue;
       }
+      if (c === 34 && this.fieldStart) {
+        this.inQuote = true;
+        this.quoteStart = i;
+        this.fieldStart = false;
+      } else if (c === 44) this.fieldStart = true;
+      else if (c === 10) {
+        emit(i);
+        lineStart = i + 1;
+        this.fieldStart = true;
+      } else if (c !== 13) this.fieldStart = false;
     }
     if (final) {
-      const line = b.slice(lineStart).replace(/\r$/, "");
-      if (line.trim() !== "") rows.push(splitCsvLine(line));
+      emit(n);
       this.buf = "";
       this.scanFrom = 0;
+      this.inQuote = false;
+      this.fieldStart = true;
     } else {
       this.buf = b.slice(lineStart);
-      this.scanFrom = this.buf.length;
+      this.scanFrom = i - lineStart;
+      if (this.quoteStart >= 0) this.quoteStart -= lineStart;
     }
     return rows;
   }
 }
 
+/** Split one CSV row. A quote opens a quoted field only at the start of a field. */
 export function splitCsvLine(line: string): string[] {
   const out: string[] = [];
   let cur = "";
   let q = false;
+  let atStart = true;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
     if (q) {
@@ -55,11 +98,17 @@ export function splitCsvLine(line: string): string[] {
           i++;
         } else q = false;
       } else cur += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ",") {
+    } else if (ch === '"' && atStart) {
+      q = true;
+      atStart = false;
+    } else if (ch === ",") {
       out.push(cur);
       cur = "";
-    } else cur += ch;
+      atStart = true;
+    } else {
+      cur += ch;
+      atStart = false;
+    }
   }
   out.push(cur);
   return out;

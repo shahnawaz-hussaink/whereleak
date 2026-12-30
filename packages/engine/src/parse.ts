@@ -104,6 +104,10 @@ export class Parser {
 
   private onGpx(e: ReturnType<GpxScanner["feed"]>[number]): void {
     if (e.type === "point") readGpxPoint(e.point, this.sink);
+    else if (e.type === "oversize") {
+      this.sink.stats.elements++;
+      this.sink.skip("bad_row");
+    }
   }
 
   private onCsv(row: string[]): void {
@@ -126,7 +130,7 @@ export class Parser {
     if (this.json) {
       this.onJson(this.json.end());
       if (this.json.invalid) throw new FormatError("unknown_format");
-      if (!this.json.complete) this.sink.truncated = true;
+      if (!this.json.complete || this.json.aborted) this.sink.truncated = true;
     } else if (this.gpx) {
       const { events, truncated } = this.gpx.end();
       for (const e of events) this.onGpx(e);

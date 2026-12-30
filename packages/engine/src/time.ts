@@ -17,11 +17,20 @@ export interface ParsedTime {
   floating: boolean;
 }
 
+/** Location history can't predate consumer GPS phones, or be from the far future. */
+export const MIN_TIME = Date.UTC(1995, 0, 1);
+export const MAX_TIME = Date.UTC(2100, 0, 1);
+
+/** Parse ISO 8601 strings, epoch seconds or epoch milliseconds. Returns null if unusable or implausible. */
+export function parseTime(value: unknown): ParsedTime | null {
+  const p = parseTimeRaw(value);
+  return p && p.t >= MIN_TIME && p.t < MAX_TIME ? p : null;
+}
+
 const ISO =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
 
-/** Parse ISO 8601 strings, epoch seconds or epoch milliseconds. Returns null if unusable. */
-export function parseTime(value: unknown): ParsedTime | null {
+function parseTimeRaw(value: unknown): ParsedTime | null {
   if (typeof value === "number") return fromEpoch(value);
   if (typeof value !== "string") return null;
   const s = value.trim();
@@ -32,7 +41,7 @@ export function parseTime(value: unknown): ParsedTime | null {
   const [, y, mo, d, h, mi, sec, frac, zone] = m;
   const ms = frac ? Math.round(Number("0." + frac) * 1000) : 0;
   const wall = Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi!, sec ? +sec : 0, ms);
-  if (!Number.isFinite(wall) || +mo! > 12 || +d! > 31 || +h! > 24 || +mi! > 59) return null;
+  if (!Number.isFinite(wall) || +mo! < 1 || +mo! > 12 || +d! < 1 || +d! > 31 || +h! > 23 || +mi! > 59 || (sec !== undefined && +sec > 60)) return null;
   if (!zone) return { t: wall, off: null, floating: true };
   if (zone.toUpperCase() === "Z") return { t: wall, off: null, floating: false };
   const sign = zone[0] === "-" ? -1 : 1;
@@ -46,7 +55,6 @@ function fromEpoch(n: number): ParsedTime | null {
   if (!Number.isFinite(n) || n <= 0) return null;
   // Below 1e11 it is seconds (1e11 s is year 5138; 1e11 ms is 1973).
   const t = n < 1e11 ? n * 1000 : n;
-  if (t > 4_102_444_800_000) return null; // after 2100: not a real fix
   return { t: Math.round(t), off: null, floating: false };
 }
 
@@ -177,7 +185,8 @@ export function formatIso(t: number, off: number | null, withMs = true): string 
 export function formatLike(original: unknown, t: number, off: number): string | number {
   if (typeof original === "number") return original > 1e11 ? t : Math.round(t / 1000);
   const s = typeof original === "string" ? original.trim() : "";
-  if (/^\d+$/.test(s)) return s.length >= 12 ? String(t) : String(Math.round(t / 1000));
+  const epoch = /^(\d+)(?:\.\d+)?$/.exec(s);
+  if (epoch) return epoch[1]!.length >= 12 ? String(t) : String(Math.round(t / 1000));
   const p = parseTime(s);
   const withMs = /[.,]\d/.test(s);
   if (p && p.floating) {

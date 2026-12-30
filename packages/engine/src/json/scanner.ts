@@ -18,6 +18,13 @@ export type ScanEvent =
 
 type State = "root" | "elem" | "key" | "keystr" | "colon" | "value" | "capture" | "done" | "invalid";
 
+/**
+ * No real element is anywhere near this size. Past it, the file is broken
+ * (an unclosed string or bracket swallows the rest), so stop instead of
+ * holding and rescanning hundreds of megabytes.
+ */
+export const MAX_ELEMENT_CHARS = 32 * 1024 * 1024;
+
 const WS = (c: number) => c === 32 || c === 10 || c === 13 || c === 9 || c === 0xfeff;
 const QUOTE = 34;
 const BACKSLASH = 92;
@@ -39,6 +46,10 @@ export class JsonElementScanner {
   complete = false;
   /** True if the input did not start with [ or {. */
   invalid = false;
+  /** True if scanning stopped early because an element never ended. */
+  aborted = false;
+
+  constructor(private readonly maxElementChars = MAX_ELEMENT_CHARS) {}
 
   feed(chunk: string): ScanEvent[] {
     this.buf = this.pos === 0 && this.buf === "" ? chunk : this.buf + chunk;
@@ -103,6 +114,16 @@ export class JsonElementScanner {
               this.state = "done";
               this.complete = true;
             }
+          } else if (c === 125) {
+            // A "}" where an element should start: the file is broken here.
+            i++;
+            out.push({ type: "error", key: this.elementKey(), reason: "malformed_json" });
+            if (this.inKeyArray) {
+              // {"k":[ … } — treat as the array and the root both closing early.
+              this.inKeyArray = false;
+              out.push({ type: "arrayEnd", key: this.currentKey! });
+              this.state = "done";
+            }
           } else this.startCapture(i);
           break;
         }
@@ -163,6 +184,17 @@ export class JsonElementScanner {
       }
     }
 
+    // An element that never ends: give up on the rest of the file.
+    const openFrom = this.state === "capture" ? this.capStart : this.state === "keystr" ? this.keyStart : -1;
+    if (openFrom >= 0 && b.length - openFrom > this.maxElementChars) {
+      out.push({ type: "error", key: this.elementKey(), reason: "malformed_json" });
+      this.state = "done";
+      this.aborted = true;
+      this.buf = "";
+      this.pos = 0;
+      return;
+    }
+
     // Keep only what's still needed.
     if (this.state === "capture") {
       this.buf = b.slice(this.capStart);
@@ -219,8 +251,15 @@ export class JsonElementScanner {
   }
 
   private finishCapture(end: number, out: ScanEvent[]): number {
-    const raw = this.buf.slice(this.capStart, end);
     const key = this.elementKey();
+    if (end <= this.capStart) {
+      // A closing bracket where a value should be ({"a":} or [}): skip it so
+      // scanning always moves forward.
+      out.push({ type: "error", key, reason: "malformed_json" });
+      this.state = this.rootKind === "{" && !this.inKeyArray ? "key" : "elem";
+      return this.capStart + 1;
+    }
+    const raw = this.buf.slice(this.capStart, end);
     try {
       out.push({ type: "value", key, value: JSON.parse(raw), inArray: this.rootKind === "[" || this.inKeyArray });
     } catch {

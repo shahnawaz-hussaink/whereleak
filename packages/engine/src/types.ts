@@ -28,6 +28,8 @@ export interface Stay extends LatLng {
   end: number;
   /** Local offset (minutes) at the start of the stay. */
   off: number;
+  /** Local offset (minutes) at the end, when it differs from the start (a clock change). */
+  endOff?: number;
   placeId?: string;
   /** A label the source file itself attaches, such as Google's "HOME". */
   label?: string;
@@ -67,7 +69,8 @@ export interface Dataset {
 export type SkipReason =
   | "malformed_json"
   | "truncated"
-  | "missing_time"
+  | "missing_time" // missing, unreadable, or outside 1995-2100
+  | "implausible_time" // a stay or move lasting over 31 days
   | "missing_coords"
   | "bad_coords"
   | "bad_row"

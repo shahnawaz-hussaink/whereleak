@@ -143,11 +143,11 @@ function placeFinding(
     if (isHome) {
       if (w >= 5 * HOUR) {
         arrive.push(minuteOfDay(s.start, s.off));
-        leave.push(minuteOfDay(s.end, s.off));
+        leave.push(minuteOfDay(s.end, s.endOff ?? s.off));
       }
     } else if (localParts(s.start, s.off).weekday < 5 && w >= HOUR) {
       arrive.push(minuteOfDay(s.start, s.off));
-      leave.push(minuteOfDay(s.end, s.off));
+      leave.push(minuteOfDay(s.end, s.endOff ?? s.off));
     }
   }
   const rms = sw > 0 ? Math.sqrt(sq / sw) : 0;
@@ -402,7 +402,7 @@ function predictability(stays: Stay[], placeOf: Int32Array, d: Dataset, every: n
   for (const [slot, v] of slots) {
     const day = Math.floor(slot / 24);
     // Epoch day 0 (1970-01-01) was a Thursday; Monday = 0.
-    const how = ((day + 3) % 7) * 24 + (slot % 24);
+    const how = ((((day + 3) % 7) + 7) % 7) * 24 + (((slot % 24) + 24) % 24);
     if (testDays.has(day)) test.push({ how, place: v.place });
     else {
       train[how]!.set(v.place, (train[how]!.get(v.place) ?? 0) + 1);

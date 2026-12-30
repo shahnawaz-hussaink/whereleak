@@ -10,7 +10,11 @@ export interface GpxPoint {
   name: string | null;
 }
 
-export type GpxEvent = { type: "point"; point: GpxPoint } | { type: "segment" };
+/** "oversize": an element too long to be a real point was skipped. */
+export type GpxEvent = { type: "point"; point: GpxPoint } | { type: "segment" } | { type: "oversize" };
+
+/** Longest single point element we buffer. Real ones are a few hundred characters. */
+export const MAX_GPX_ELEMENT_CHARS = 1024 * 1024;
 
 const OPEN = /<(trkpt|rtept|wpt|trkseg)\b/g;
 
@@ -21,7 +25,11 @@ function attr(tag: string, name: string): string | null {
 
 function child(body: string, name: string): string | null {
   const m = new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`).exec(body);
-  return m ? unescapeXml(m[1]!.replace(/^<!\[CDATA\[|\]\]>$/g, "").trim()) : null;
+  if (!m) return null;
+  const v = m[1]!.trim();
+  const cdata = /^<!\[CDATA\[([\s\S]*)\]\]>$/.exec(v);
+  // CDATA is literal text: no entities to unescape inside it.
+  return cdata ? cdata[1]!.trim() : unescapeXml(v);
 }
 
 function unescapeXml(s: string): string {
@@ -41,6 +49,8 @@ export function escapeXml(s: string): string {
 export class GpxScanner {
   private buf = "";
 
+  constructor(private readonly maxElementChars = MAX_GPX_ELEMENT_CHARS) {}
+
   feed(chunk: string): GpxEvent[] {
     this.buf += chunk;
     return this.drain(false);
@@ -58,6 +68,7 @@ export class GpxScanner {
     const b = this.buf;
     let consumed = 0;
     let pending = -1; // start of an element whose end hasn't arrived yet
+    const noClose = new Set<string>(); // tags with no closing tag left in the buffer
     OPEN.lastIndex = 0;
     for (;;) {
       const m = OPEN.exec(b);
@@ -65,8 +76,14 @@ export class GpxScanner {
       const tag = m[1]!;
       const start = m.index;
       const gt = b.indexOf(">", start);
+      // An element still open far beyond any real point's size is skipped. Without this, one
+      // element that never closes would hold the rest of the file in memory.
+      const tooLong = b.length - start > this.maxElementChars;
       if (gt < 0) {
-        pending = start;
+        if (tooLong) {
+          out.push({ type: "oversize" });
+          consumed = b.length;
+        } else pending = start;
         break;
       }
       if (tag === "trkseg") {
@@ -80,8 +97,15 @@ export class GpxScanner {
       let end: number;
       if (head.endsWith("/>")) end = gt + 1;
       else {
-        const close = b.indexOf(`</${tag}>`, gt);
+        const close = noClose.has(tag) ? -1 : b.indexOf(`</${tag}>`, gt);
         if (close < 0) {
+          noClose.add(tag);
+          if (tooLong) {
+            out.push({ type: "oversize" });
+            consumed = gt + 1;
+            OPEN.lastIndex = consumed;
+            continue;
+          }
           pending = start;
           break;
         }
@@ -107,7 +131,8 @@ export class GpxScanner {
     else {
       // No open element: keep only a possible partial tag at the very end.
       const lt = b.lastIndexOf("<");
-      this.buf = b.slice(Math.max(consumed, lt >= consumed ? lt : b.length));
+      const partial = lt >= consumed && b.length - lt <= this.maxElementChars;
+      this.buf = b.slice(partial ? lt : b.length);
     }
     return out;
   }
