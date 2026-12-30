@@ -3,7 +3,8 @@ import { distance, metresPerDegree } from "../geo";
 import { HOUR, MINUTE, localParts } from "../time";
 import type { Dataset, FileLabel, LatLng } from "../types";
 
-export type AttackId = "rerun_finder" | "hole_edge" | "night_edges" | "rim_projection" | "trip_ends" | "labels_left";
+export const ATTACK_IDS = ["rerun_finder", "hole_edge", "night_edges", "rim_projection", "trip_ends", "labels_left"] as const;
+export type AttackId = (typeof ATTACK_IDS)[number];
 
 /** The radius an attacker would assume: whereleak's public default for homes. */
 export const ASSUMED_HOLE_M = 500;
