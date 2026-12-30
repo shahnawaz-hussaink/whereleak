@@ -15,10 +15,17 @@ export const en = {
   tagline: "See what your location data gives away, then fix it.",
   theme: { toLight: "Switch to light theme", toDark: "Switch to dark theme" },
 
+  nav: {
+    label: "Site",
+    check: "Check a file",
+    business: "For companies",
+    pricing: "Pricing",
+  },
+
   demo: {
-    label: "Invented person",
-    banner: "You're looking at an invented person, not real data. Every place is a public landmark.",
-    short: "Not real data.",
+    label: "Example",
+    banner: "This is an invented person, not you. Every place in this example is a public landmark.",
+    short: "This is an invented person, not you.",
     useMine: "Check my own file",
   },
 
@@ -30,11 +37,37 @@ export const en = {
     private: "Your file stays on this device. It is read by this page, in your browser, and never uploaded. You can switch off your internet and it still works.",
     own: "Only check data that is yours, or that you have the right to check.",
     howTo: "How do I get my file?",
-    howToBody: [
-      "Android: Settings → Location → Location services → Timeline → Export Timeline data.",
-      "iPhone: Google Maps → your profile → Your Timeline → ⋯ → Location & privacy settings → Export Timeline data.",
-      "Older Google accounts: takeout.google.com → Location History.",
+    howToGuides: [
+      {
+        name: "Android",
+        help: "https://support.google.com/maps/answer/6258979?hl=en&co=GENIE.Platform%3DAndroid",
+        steps: [
+          "Open your phone's Settings app.",
+          "Tap Location, then Location services, then Timeline.",
+          "Tap Export Timeline data, then Continue.",
+          "Choose where to save it and tap Save. Wait until it says “Export complete”.",
+        ],
+        note: "Needs Google Maps 11.106 or newer. Not available on Android Go.",
+      },
+      {
+        name: "iPhone",
+        help: "https://support.google.com/maps/answer/6258979?hl=en&co=GENIE.Platform%3DiOS",
+        steps: [
+          "Open Google Maps.",
+          "Tap your profile picture or initial, then Settings.",
+          "Tap Location & Privacy, then Export Timeline data.",
+          "Tap Save to Files, choose a folder and tap Save. The file is called location-history.json.",
+        ],
+        note: "Needs Google Maps 6.93 or newer.",
+      },
     ],
+    howToNotes: [
+      "Timeline is off unless it was turned on, and it's kept on the phone, so there's only something to export if Timeline was on there.",
+      "A Timeline backup is encrypted and isn't an export, so it can't be checked here.",
+      "An older Google Takeout download (Records.json or Semantic Location History) still works if you already have one. Google's help no longer mentions Takeout for Timeline, so a new Takeout may not include it.",
+    ],
+    howToSource: (name: string) => `Google's instructions for ${name}`,
+    howToChecked: "Steps checked against Google's help on 30 December 2026.",
   },
 
   progress: {
@@ -88,6 +121,28 @@ export const en = {
     work: "Likely work",
     removed: "Removed area",
     guess: "Attacker's guess",
+  },
+
+  narrow: {
+    title: "From a whole city to one spot",
+    body: "How a stranger with this file could go from everywhere it's been to a single spot, in a few seconds and without any special skill.",
+    play: "Play it",
+    playReveals: "Play it (this shows the likely home)",
+    replay: "Play again",
+    pause: "Pause",
+    prev: "Previous step",
+    next: "Next step",
+    nextReveals: "Next step (this shows the likely home)",
+    step: (i: number, of: number) => `Step ${i} of ${of}`,
+    all: (count: number, spreadM: number) => `Start with all ${n(count)} points. Most of them spread over about ${km(spreadM)}: a whole city.`,
+    night: (count: number, spreadM: number) =>
+      `Keep only the ${n(count)} recorded at night, between 10 pm and 6 am, when most people are at home. Most of those sit within about ${km(spreadM)}.`,
+    busiest: (count: number, usedNight: boolean) =>
+      `Find the busiest 300 m circle among ${usedNight ? "those night points" : "the points (none were recorded at night)"}. ${n(count)} of them fall inside it.`,
+    spot: (homeM: number | null) =>
+      `One spot: the middle of that circle.${homeM !== null ? ` It's ${km(homeM)} from the likely home in the report above.` : ""}`,
+    mapLabel: (step: string) => `Map for this step: ${step}`,
+    none: "There aren't enough points in this file to narrow down.",
   },
 
   few: {

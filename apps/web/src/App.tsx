@@ -3,6 +3,7 @@ import { AttackReplay } from "./components/AttackReplay";
 import { Footer, Header } from "./components/Chrome";
 import { DropZone } from "./components/DropZone";
 import { FewPoints } from "./components/FewPoints";
+import { Narrowing } from "./components/Narrowing";
 import { Report } from "./components/Report";
 import { Result } from "./components/Result";
 import { SaferCopy } from "./components/SaferCopy";
@@ -177,6 +178,14 @@ export function App() {
             <div ref={reportRef}>
               <Report analysed={analysed} person={p} revealed={revealed} onReveal={reveal} onRevealAll={revealAll} />
             </div>
+            <Narrowing
+              key={`narrow-${analysed.fileName}-${analysed.ms}-${person}`}
+              narrowing={p.narrowing}
+              cloud={p.points}
+              home={p.report.home}
+              homeRevealed={revealed.has("home")}
+              onRevealHome={() => reveal("home")}
+            />
             <FewPoints key={`few-${analysed.fileName}-${person}`} steps={p.fewPoints} home={p.report.home} homeRevealed={revealed.has("home")} />
             <SaferCopy key={`clean-${analysed.fileName}-${analysed.ms}`} analysed={analysed} busy={busy !== null} hasResult={cleaned !== null} onClean={clean} />
             {cleaned && (

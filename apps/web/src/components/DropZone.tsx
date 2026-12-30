@@ -51,13 +51,32 @@ export function DropZone({ onFile, disabled }: Props) {
         <strong>{t.drop.private}</strong>
       </p>
       <p className="small">{t.drop.own}</p>
-      <details className="small">
+      <details className="small how-to">
         <summary>{t.drop.howTo}</summary>
+        <div className="guides">
+          {t.drop.howToGuides.map((g) => (
+            <div key={g.name}>
+              <h3>{g.name}</h3>
+              <ol>
+                {g.steps.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+              <p className="muted">{g.note}</p>
+              <p>
+                <a href={g.help} rel="noreferrer" target="_blank">
+                  {t.drop.howToSource(g.name)}
+                </a>
+              </p>
+            </div>
+          ))}
+        </div>
         <ul>
-          {t.drop.howToBody.map((s) => (
+          {t.drop.howToNotes.map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ul>
+        <p className="muted">{t.drop.howToChecked}</p>
       </details>
     </section>
   );
