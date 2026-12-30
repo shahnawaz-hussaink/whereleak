@@ -5,7 +5,8 @@ Promise: "See what your location data gives away, then fix it."
 ## Status
 - Phase 0 (setup): done. The folder, git init, .gitignore (Timeline*.json etc.) and .nvmrc (Node 26 LTS) exist.
 - Phase 1 (engine, CLI): done, merged in PR #1.
-- Phase 2 (web): built on feat/web, waiting for approval.
+- Phase 2 (web): done, merged in PR #2.
+- Phase 3 (market research, company pages, booking form, Phase 2 gaps): built on feat/site, waiting for approval.
 
 ## Repo layout (pnpm workspace, TypeScript strict)
 ```

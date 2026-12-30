@@ -30,10 +30,10 @@ production build. File: `big-records-100mb.json` (113 MB, 815,784 records, one i
 | Step | Time |
 |---|---|
 | Hand the file to the worker | 0.02 s |
-| Read and analyse | 2.3 s |
-| Make the safer copy, re-read it and run all attacks before and after | 7.4 s |
+| Read and analyse (including the "whole city to one spot" steps) | 2.9 s |
+| Make the safer copy, re-read it and run all attacks before and after | 8.9 s |
 | Longest main-thread task during all of it | none over 50 ms (0 long tasks) |
-| One animation frame while reading | 10 ms |
+| One animation frame while reading | 17 ms |
 
 Before the attacks were sped up (grid-indexed clustering and nearest-data
 search, a 5,000-point sample of trip ends for the hole-edge search), cleaning
@@ -43,14 +43,27 @@ within 150 m stayed at 3%, but "narrowed to within 500 m" rose from about a
 third to 43%, most likely because the nearest-data search no longer ignores
 data beyond 3.5 km.
 
+Measured again on 30 December 2026, after the "whole city to one spot"
+replay was added: analysis went from 2.3 s to 2.9 s, which is the cost of
+that step. Cleaning varies between runs (7.4 to 8.9 s so far) and that step
+doesn't touch it.
+
 A mid-range phone has not been measured yet.
 
 ## Lighthouse
 
-`pnpm lighthouse` (mobile settings, 3 runs, production build), December 2026:
-performance 98, accessibility 100, best practices 100, SEO 91. SEO loses
-points only because Lighthouse fetches `robots.txt` from inside the page, and
-the page's privacy policy forbids all connections. Crawlers are not affected.
+`pnpm lighthouse` (mobile settings, 3 runs per page, production build), 30 December 2026, medians:
+
+| Page | Performance | Accessibility | Best practices | SEO |
+|---|---|---|---|---|
+| `/` (the checker) | 99 | 100 | 100 | 91 |
+| `/business/` | 100 | 100 | 100 | 91 |
+| `/pricing/` | 100 | 100 | 100 | 91 |
+| `/book/` | 100 | 100 | 100 | 91 |
+
+SEO loses points only because Lighthouse fetches `robots.txt` from inside the
+page, and the page's privacy policy forbids all connections. Crawlers are not
+affected.
 
 ## Accuracy and privacy
 
