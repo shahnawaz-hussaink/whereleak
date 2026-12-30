@@ -82,8 +82,11 @@ whereleak leaktest trips.masked.csv --original trips.csv --fail-above 5
 
 - **With `--original`:** each user's home and workplace are found in the
   original, then six attacks try to find them again in the masked file. On
-  the invented 20-user sample, after whereleak's own default cleaning, 3 of
-  20 homes (15%) were still found within 150 m.
+  the invented 20-user sample, after whereleak's own default cleaning,
+  typically 2 of 20 homes (10%) were still found within 150 m, and about
+  10 more were narrowed to within 500 m. That's the median of 50 runs. The
+  cleaning moves each hole at random, so runs differ: from 0 to 8 homes
+  found (0% to 40%), 5 or fewer in 9 runs out of 10.
 - **Without it:** a place counts as exposed when it can be found with
   medium or high confidence (16 of 20 homes in the raw sample).
 - `--fail-above` exits with code 3 when too many homes are exposed.
@@ -210,7 +213,7 @@ The project is a pnpm workspace in TypeScript (strict):
 - **`action.yml`, `action/`:** the GitHub Action, built from `packages/cli`.
 - **`apps/web`:** React and Vite. The engine runs in a Web Worker; MapLibre loads only for an opted-in street map.
 
-See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md). The pitch, demo script, launch post and outreach emails are in [docs/launch/](docs/launch/).
 
 ## Licence
 
