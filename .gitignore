@@ -39,3 +39,6 @@ packages/sample/fixtures/big-*
 *.db
 *.db-wal
 *.db-shm
+
+# Street-map tile extracts (large; made with pmtiles extract, see docs/maps.md)
+apps/web/public/tiles/

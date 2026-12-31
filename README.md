@@ -133,7 +133,9 @@ are in [docs/market.md](docs/market.md); ideas for later are in
 - No analytics, no trackers and no web fonts.
 - Maps are points-only by default, drawn over a bundled coastline. A street
   map is offered only when the site has its own tile file configured
-  (`VITE_TILES_URL`, a PMTiles file), and it loads only after the person agrees.
+  (`VITE_TILES_URL`, a PMTiles file on the site itself or its own storage),
+  and it loads only after the person agrees. See [docs/maps.md](docs/maps.md)
+  for making one: about 49 MB for a Hyderabad preview, 2.5 GB for all of India.
 
 ## How it fits together
 

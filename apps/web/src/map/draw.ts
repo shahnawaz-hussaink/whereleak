@@ -101,7 +101,10 @@ export function fit(layers: Layer[], w: number, h: number, minSpanM = 2000, pad 
   const minSpan = minSpanM / metresPerUnit(midLat);
   const spanX = Math.max(x1 - x0, minSpan);
   const spanY = Math.max(y1 - y0, minSpan);
-  const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanY);
+  // In a box smaller than twice the padding, shrink the padding so the scale stays positive.
+  const padX = Math.min(pad, w / 4);
+  const padY = Math.min(pad, h / 4);
+  const scale = Math.min((w - padX * 2) / spanX, (h - padY * 2) / spanY);
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale, w, h };
 }
 

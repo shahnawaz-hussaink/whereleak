@@ -109,11 +109,12 @@ export const en = {
   map: {
     label: (count: number) => `Map of ${n(count)} location points`,
     pointsOnly: "Points only: no map is downloaded, so nothing about where you're looking leaves this device.",
-    streetMap: "Show a street map",
+    streetMap: "Show street maps",
     streetConsent:
-      "A street map downloads map pictures (tiles) for the area on screen from this site's map server. That server could see which area you looked at, though not your file. Continue?",
-    streetYes: "Load the street map",
+      "Street maps download map pictures (tiles) for the areas shown on this page's maps, from this site's map server. That server could see which areas you looked at, though not your file. This applies to every map on the page. Continue?",
+    streetYes: "Load street maps",
     streetNo: "Keep points only",
+    pointsAgain: "Back to points only",
     streetMissing: "Street maps aren't set up on this copy of whereleak yet. The points-only view works fully offline.",
     credit: "Map data © OpenStreetMap contributors",
     outlineCredit: "Coastlines: Natural Earth (public domain)",

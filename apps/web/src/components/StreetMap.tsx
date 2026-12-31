@@ -4,12 +4,14 @@
  * Labels are left out, so no font files are fetched either.
  */
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
-import { LngLatBounds, Map as MapLibre, addProtocol, setWorkerUrl, type GeoJSONSourceSpecification, type LayerSpecification } from "maplibre-gl";
+import { Map as MapLibre, addProtocol, setWorkerUrl, type GeoJSONSource, type GeoJSONSourceSpecification, type LayerSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Protocol } from "pmtiles";
-import { useEffect, useRef } from "react";
-import type { Layer, LatLng } from "../map/draw";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cameraFor } from "../map/camera";
+import { fit, type Layer, type LatLng } from "../map/draw";
+import { tilesHref } from "../map/tiles";
 import { t } from "../strings";
 
 setWorkerUrl(workerUrl);
@@ -22,6 +24,8 @@ interface Props {
   label: string;
   height: number;
   tilesUrl: string;
+  minSpanM?: number;
+  animate?: boolean;
 }
 
 type Position = [number, number];
@@ -63,15 +67,76 @@ function features(layers: Layer[]): Feature[] {
   return out;
 }
 
-export default function StreetMap({ layers, fitTo, label, height, tilesUrl }: Props) {
+const GLIDE_MS = 1100;
+const prefersStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The page's chosen theme wins; the device setting counts only when the page hasn't chosen. */
+const isDark = () => {
+  const chosen = document.documentElement.dataset.theme;
+  return chosen ? chosen === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+};
+const safeCamera = (v: Parameters<typeof cameraFor>[0]) => {
+  try {
+    return cameraFor(v);
+  } catch {
+    return null;
+  }
+};
+
+/** Follow the page's light or dark theme, so the map can be redrawn to match. */
+function useDark(): boolean {
+  const [dark, setDark] = useState(isDark);
+  useEffect(() => {
+    const update = () => setDark(isDark());
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", update);
+    const mo = new MutationObserver(update);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      mq.removeEventListener("change", update);
+      mo.disconnect();
+    };
+  }, []);
+  return dark;
+}
+
+/**
+ * The map is made once (and again only for a new tile file or theme). After
+ * that, new layers replace the data in place, and the view moves to frame
+ * exactly what the points map would show, gliding when asked to.
+ */
+export default function StreetMap({ layers, fitTo, label, height, tilesUrl, minSpanM, animate = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
+  const ready = useRef(false);
+  const placed = useRef(false);
+  const latest = useRef({ layers, fitTo, minSpanM, animate });
+  // Kept current before the effects below run, so they always draw the latest props.
+  useLayoutEffect(() => {
+    latest.current = { layers, fitTo, minSpanM, animate };
+  });
+  const dark = useDark();
+
+  /** Show the latest layers and move to frame them. */
+  const show = useCallback((glide: boolean) => {
+    const m = map.current;
+    const el = box.current;
+    if (!m || !el || !ready.current) return;
+    const { layers: ls, fitTo: ft, minSpanM: span } = latest.current;
+    (m.getSource("whereleak") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: features(ls) });
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    if (w === 0 || h === 0) return;
+    const camera = safeCamera(fit(ft ?? ls, w, h, span));
+    if (!camera) return;
+    if (glide && placed.current && !prefersStill()) m.easeTo({ ...camera, duration: GLIDE_MS });
+    else m.jumpTo(camera);
+    placed.current = true;
+  }, []);
 
   useEffect(() => {
     if (!box.current) return;
     const css = getComputedStyle(document.documentElement);
     const v = (n: string) => css.getPropertyValue(n).trim();
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.dataset.theme === "dark";
     const base = basemapLayers("protomaps", namedFlavor(dark ? "dark" : "light"), { lang: "en" }).filter((l) => l.type !== "symbol") as LayerSpecification[];
     const tone = ["match", ["get", "tone"], "hl", v("--hl"), "danger", v("--danger"), "muted", v("--map-point"), v("--ink")] as unknown as string;
     const m = new MapLibre({
@@ -79,12 +144,22 @@ export default function StreetMap({ layers, fitTo, label, height, tilesUrl }: Pr
       attributionControl: { compact: true, customAttribution: t.map.credit },
       style: {
         version: 8,
-        sources: { protomaps: { type: "vector", url: `pmtiles://${tilesUrl}`, attribution: t.map.credit } },
+        sources: { protomaps: { type: "vector", url: `pmtiles://${tilesHref(tilesUrl, location.href)}`, attribution: t.map.credit } },
         layers: base,
       },
     });
+    map.current = m;
+    ready.current = false;
+    placed.current = false;
+    // Frame the area before any tile is fetched, so only that area is downloaded.
+    const el = box.current;
+    if (el.clientWidth > 0 && el.clientHeight > 0) {
+      const { layers: ls, fitTo: ft, minSpanM: span } = latest.current;
+      const camera = safeCamera(fit(ft ?? ls, el.clientWidth, el.clientHeight, span));
+      if (camera) m.jumpTo(camera);
+    }
     m.on("load", () => {
-      const data: GeoJSONSourceSpecification = { type: "geojson", data: { type: "FeatureCollection", features: features(layers) } };
+      const data: GeoJSONSourceSpecification = { type: "geojson", data: { type: "FeatureCollection", features: features(latest.current.layers) } };
       m.addSource("whereleak", data);
       m.addLayer({ id: "wl-fill", type: "fill", source: "whereleak", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": tone, "fill-opacity": 0.15 } });
       m.addLayer({ id: "wl-line", type: "line", source: "whereleak", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": tone, "line-width": 2, "line-dasharray": [2, 2] } });
@@ -95,22 +170,19 @@ export default function StreetMap({ layers, fitTo, label, height, tilesUrl }: Pr
         filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-color": tone, "circle-radius": ["case", ["has", "label"], 7, 2], "circle-stroke-width": ["case", ["has", "label"], 2, 0], "circle-stroke-color": v("--paper") },
       });
+      ready.current = true;
+      show(false);
     });
-    const all = features(fitTo ?? layers);
-    const b = new LngLatBounds();
-    for (const f of all) {
-      const g = f.geometry;
-      if (g.type === "Point") b.extend(g.coordinates);
-      else if (g.type === "Polygon") for (const c of g.coordinates[0]!) b.extend(c);
-      else for (const c of g.coordinates) b.extend(c);
-    }
-    if (!b.isEmpty()) m.fitBounds(b, { padding: 24, animate: false, maxZoom: 16 });
-    map.current = m;
     return () => {
       m.remove();
       map.current = null;
+      ready.current = false;
     };
-  }, [layers, fitTo, tilesUrl]);
+  }, [tilesUrl, dark, show]);
+
+  useEffect(() => {
+    show(latest.current.animate);
+  }, [layers, fitTo, minSpanM, show]);
 
   return <div ref={box} className="map street" style={{ height }} role="img" aria-label={label} />;
 }
