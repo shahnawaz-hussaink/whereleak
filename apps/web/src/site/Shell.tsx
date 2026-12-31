@@ -5,7 +5,7 @@ import { site } from "../strings/site";
 import "../styles.css";
 
 /** The frame every company page shares with the checker: header, main, lawyer note, footer. */
-export function Shell({ here, children }: { here: Here; children: ReactNode }) {
+export function Shell({ here, children }: { here: Here | null; children: ReactNode }) {
   return (
     <>
       <a href="#main" className="skip">
