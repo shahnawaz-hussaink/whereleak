@@ -168,4 +168,19 @@ jobs:
         if: env.HAS_CLOUDFLARE == 'true' && steps.deploy.outputs.url != ''
         env:
           URL: ${{ steps.deploy.outputs.url }}
-        run: node apps/web/scripts/check-headers.mjs "$URL"
+        run: |
+          set -euo pipefail
+          # A new version (or a new workers.dev subdomain) takes a moment to go live. Wait until the
+          # live home page loads this build's script, so the check runs on the new version, not the old one.
+          want=$(grep -oE '/assets/[^"]+\.js' apps/web/dist/index.html | head -1)
+          live=no
+          for _ in $(seq 1 24); do
+            page=$(curl -fsS --max-time 10 "$URL/" || true)
+            case "$page" in *"$want"*) live=yes; break ;; esac
+            sleep 5
+          done
+          if [ "$live" != yes ]; then
+            echo "::error title=New version not live::After 2 minutes, $URL/ still doesn't load $want."
+            exit 1
+          fi
+          node apps/web/scripts/check-headers.mjs "$URL"
