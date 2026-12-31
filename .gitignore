@@ -42,3 +42,6 @@ packages/sample/fixtures/big-*
 
 # Street-map tile extracts (large; made with pmtiles extract, see docs/maps.md)
 apps/web/public/tiles/
+
+# Wrangler's local state
+.wrangler/
