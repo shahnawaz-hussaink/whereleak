@@ -1,7 +1,7 @@
 import type { FewPointsStep, LatLng } from "@whereleak/engine";
 import { useId, useMemo, useState } from "react";
 import type { Layer } from "../map/draw";
-import { MapCanvas } from "../map/MapCanvas";
+import { MapPanel } from "./MapPanel";
 import { t } from "../strings";
 
 interface Props {
@@ -56,7 +56,7 @@ export function FewPoints({ steps, home, homeRevealed }: Props) {
             </p>
             <p className="small muted">{t.few.method}</p>
           </div>
-          <MapCanvas layers={layers} label={t.few.result(step.points, step.foundShare, step.medianErrorM)} height={300} minSpanM={3000} />
+          <MapPanel layers={layers} label={t.few.result(step.points, step.foundShare, step.medianErrorM)} height={300} minSpanM={3000} compact />
         </div>
       )}
     </section>

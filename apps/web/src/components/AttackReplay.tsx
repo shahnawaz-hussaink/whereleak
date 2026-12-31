@@ -1,7 +1,7 @@
 import { CLOSE_M, FOUND_M, en, type AttackResult, type LatLng } from "@whereleak/engine";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Layer } from "../map/draw";
-import { MapCanvas } from "../map/MapCanvas";
+import { MapPanel } from "./MapPanel";
 import { t } from "../strings";
 import type { Cleaned } from "../worker/protocol";
 
@@ -84,7 +84,7 @@ export function AttackReplay({ cleaned, person, home, work }: Props) {
         </div>
       )}
       <div className="replay-grid">
-        <MapCanvas layers={layers} fitTo={fitTo} label={a ? `${en.attackName[a.id]}: ${t.replay.verdict[a.verdict]}` : t.replay.title} height={380} />
+        <MapPanel layers={layers} fitTo={fitTo} label={a ? `${en.attackName[a.id]}: ${t.replay.verdict[a.verdict]}` : t.replay.title} height={380} compact />
         <div>
           <div className="row controls">
             <button type="button" className="btn ghost" onClick={() => setI((x) => (x - 1 + attacks.length) % attacks.length)} aria-label={t.replay.prev}>

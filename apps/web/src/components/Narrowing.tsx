@@ -1,7 +1,7 @@
 import { NARROW_RADIUS_M, distance, type LatLng, type Narrowing as Steps, type NarrowStep } from "@whereleak/engine";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Layer } from "../map/draw";
-import { MapCanvas } from "../map/MapCanvas";
+import { MapPanel } from "./MapPanel";
 import { t } from "../strings";
 import type { PointCloud } from "../worker/protocol";
 
@@ -135,7 +135,7 @@ export function Narrowing({ narrowing, cloud, home, homeRevealed, onRevealHome }
             {`${t.narrow.step(i + 1, steps.length)}. ${text}`}
           </p>
         </div>
-        <MapCanvas layers={layers} fitTo={fitTo} label={t.narrow.mapLabel(text)} height={340} minSpanM={i === 0 ? 2000 : 250} animate />
+        <MapPanel layers={layers} fitTo={fitTo} label={t.narrow.mapLabel(text)} height={340} minSpanM={i === 0 ? 2000 : 250} animate compact />
       </div>
     </section>
   );
