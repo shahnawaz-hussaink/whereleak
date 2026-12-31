@@ -160,7 +160,8 @@ describe("GitHub Action without GitHub's files", () => {
   });
 
   it("still fails above the limit when GITHUB_OUTPUT is unset", async () => {
-    const r = await action({ file: masked, original: users, "fail-above": "0", timezone: "Asia/Kolkata" }, { files: false });
+    // The uncleaned file, so homes are always exposed: a cleaned copy is random and sometimes exposes 0%.
+    const r = await action({ file: users, "fail-above": "0", timezone: "Asia/Kolkata" }, { files: false });
     expect(r.code).toBe(1);
     expect(errors(r.log)).toHaveLength(1);
   }, 120_000);
