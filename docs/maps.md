@@ -98,8 +98,18 @@ Then, in the Cloudflare dashboard:
 don't need. The bucket can't see anyone's file, but its request log would
 show which map areas were viewed.
 
+## The test map
+
+The browser tests use `apps/web/e2e/fixtures/hyderabad-z9-11.pmtiles`
+(167 KB, zoom 9 to 11, central Hyderabad), so street maps load without
+errors on any machine, CI included. Remake it with:
+
+```
+pmtiles extract $B apps/web/e2e/fixtures/hyderabad-z9-11.pmtiles --bbox=78.40,17.33,78.52,17.42 --minzoom=9 --maxzoom=11
+```
+
 ## Credit
 
-The map shows "Map data © OpenStreetMap contributors", as the
+The map, and the test map above, carry "Map data © OpenStreetMap contributors", as the
 [OpenStreetMap licence](https://www.openstreetmap.org/copyright) requires,
 and the README credits it too.

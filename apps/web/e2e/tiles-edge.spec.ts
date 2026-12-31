@@ -11,7 +11,7 @@
  * The tests for Escape, focus after answering, and the light theme on a
  * dark device were written while those were broken, and pass since the fix.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,9 @@ test.beforeAll(async () => {
   process.env.VITE_TILES_URL = TILES;
   try {
     await build({ root, configFile: join(root, "vite.config.ts"), mode: "production", logLevel: "silent", build: { outDir, emptyOutDir: true } });
+    // A real (tiny) map file, so the street map loads without errors on any machine, CI included.
+    mkdirSync(join(outDir, "tiles"), { recursive: true });
+    copyFileSync(fileURLToPath(new URL("./fixtures/hyderabad-z9-11.pmtiles", import.meta.url)), join(outDir, "tiles", "hyderabad.pmtiles"));
   } finally {
     if (before === undefined) delete process.env.VITE_TILES_URL;
     else process.env.VITE_TILES_URL = before;
