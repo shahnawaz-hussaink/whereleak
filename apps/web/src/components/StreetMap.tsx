@@ -10,6 +10,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Protocol } from "pmtiles";
 import { useEffect, useRef } from "react";
 import type { Layer, LatLng } from "../map/draw";
+import { tilesHref } from "../map/tiles";
 import { t } from "../strings";
 
 setWorkerUrl(workerUrl);
@@ -79,7 +80,7 @@ export default function StreetMap({ layers, fitTo, label, height, tilesUrl }: Pr
       attributionControl: { compact: true, customAttribution: t.map.credit },
       style: {
         version: 8,
-        sources: { protomaps: { type: "vector", url: `pmtiles://${tilesUrl}`, attribution: t.map.credit } },
+        sources: { protomaps: { type: "vector", url: `pmtiles://${tilesHref(tilesUrl, location.href)}`, attribution: t.map.credit } },
         layers: base,
       },
     });
