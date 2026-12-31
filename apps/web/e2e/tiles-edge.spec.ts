@@ -86,7 +86,10 @@ function watch(page: Page) {
   page.context().on("request", (r) => urls.push(r.url()));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
-    if (/WebGL|too many active/i.test(m.text())) gl.push(`${m.type()}: ${m.text()}`);
+    // A graphics driver's speed hint ("GL Driver Message (OpenGL, Performance, …)", seen on CI's
+    // software GPU) is about the machine, not the page; every other WebGL message still fails.
+    if (/WebGL|too many active/i.test(m.text()) && !/GL Driver Message \([^)]*\bPerformance\b/.test(m.text()))
+      gl.push(`${m.type()}: ${m.text()}`);
   });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   const outside = () => urls.filter((u) => !u.startsWith("blob:") && !u.startsWith("data:") && new URL(u).origin !== origin);
