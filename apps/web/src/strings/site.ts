@@ -6,6 +6,14 @@
 export const site = {
   lawyer: "whereleak measures how much your location data gives away. It isn't legal advice and doesn't make anything compliant with the DPDP Act or any other law. Have a lawyer review your obligations.",
   bookCta: "Book a check",
+
+  notFound: {
+    title: "Page not found",
+    headline: "There's nothing at this address.",
+    lede: "The link may be old or mistyped. Nothing about you or your files was sent to get here.",
+    home: "Check a file",
+    business: "For companies",
+  },
   pricingCta: "See pricing",
 
   business: {

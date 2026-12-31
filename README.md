@@ -215,6 +215,8 @@ The project is a pnpm workspace in TypeScript (strict):
 - **`action.yml`, `action/`:** the GitHub Action, built from `packages/cli`.
 - **`apps/web`:** React and Vite. The engine runs in a Web Worker; MapLibre loads only for an opted-in street map.
 
+The website deploys to Cloudflare Workers from CI once the secrets are set; see [docs/deploy.md](docs/deploy.md).
+
 See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md). The pitch, demo script, launch post and outreach emails are in [docs/launch/](docs/launch/).
 
 ## Licence
