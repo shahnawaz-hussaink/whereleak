@@ -7,7 +7,8 @@ Promise: "See what your location data gives away, then fix it."
 - Phase 1 (engine, CLI): done, merged in PR #1.
 - Phase 2 (web): done, merged in PR #2.
 - Phase 3 (market research, company pages, booking form, Phase 2 gaps): done, merged in PR #3.
-- Phase 4 (leak test, CLI, GitHub Action, API, Razorpay test mode): built on feat/api, waiting for approval.
+- Phase 4 (leak test, CLI, GitHub Action, API, Razorpay test mode): done, merged in PR #4.
+- Phase 5 (launch kit: README GIF, architecture diagram, pitch, demo script, LinkedIn post, outreach emails): built on feat/launch, waiting for approval.
 
 ## Repo layout (pnpm workspace, TypeScript strict)
 ```

@@ -8,11 +8,11 @@ copy and see, honestly, what can still be found.
 
 Everything runs on your own device. Files are never uploaded.
 
-> Status: early development. The engine, CLI and web app work; nothing is hosted yet.
+> Status: early development. The engine, CLI, web app, GitHub Action and business API work; nothing is hosted yet.
 
-![The whereleak report on an invented person: likely home and workplace found, shown on a points-only map](docs/screenshot.png)
+![The web app on an invented person: the report's hidden findings, the likely home revealed, then the replay that narrows the file from a whole city to one spot](docs/demo.gif)
 
-*Screenshot made from sample data: an invented person whose places are public landmarks. Re-create it with `SCREENSHOT=1 pnpm --filter @whereleak/web exec playwright test screenshot --project desktop`.*
+*Recorded from sample data: an invented person whose places are public landmarks, not a real file. Re-create it with `GIF=1 pnpm --filter @whereleak/web exec playwright test gif --project desktop`.*
 
 ## Try it
 
@@ -82,8 +82,11 @@ whereleak leaktest trips.masked.csv --original trips.csv --fail-above 5
 
 - **With `--original`:** each user's home and workplace are found in the
   original, then six attacks try to find them again in the masked file. On
-  the invented 20-user sample, after whereleak's own default cleaning, 3 of
-  20 homes (15%) were still found within 150 m.
+  the invented 20-user sample, after whereleak's own default cleaning,
+  typically 2 of 20 homes (10%) were still found within 150 m, and about
+  10 more were narrowed to within 500 m. That's the median of 50 runs. The
+  cleaning moves each hole at random, so runs differ: from 0 to 8 homes
+  found (0% to 40%), 5 or fewer in 9 runs out of 10.
 - **Without it:** a place counts as exposed when it can be found with
   medium or high confidence (16 of 20 homes in the raw sample).
 - `--fail-above` exits with code 3 when too many homes are exposed.
@@ -95,6 +98,10 @@ Three ways to run it:
 - **The hosted API:** paid, with Razorpay in test mode only for now. See [docs/api.md](docs/api.md).
 
 ## The web app
+
+![The whereleak report on an invented person: likely home and workplace found, shown on a points-only map](docs/screenshot.png)
+
+*Screenshot made from sample data: an invented person whose places are public landmarks. Re-create it with `SCREENSHOT=1 pnpm --filter @whereleak/web exec playwright test screenshot --project desktop`.*
 
 - **Stranger's report:** each finding starts under a black bar. Reveal them
   one at a time, with the reasons and the caveats for each guess.
@@ -127,6 +134,39 @@ are in [docs/market.md](docs/market.md); ideas for later are in
 - Maps are points-only by default, drawn over a bundled coastline. A street
   map is offered only when the site has its own tile file configured
   (`VITE_TILES_URL`, a PMTiles file), and it loads only after the person agrees.
+
+## How it fits together
+
+One engine, three places to run it. Personal files only ever meet the copy
+that runs in the person's own browser.
+
+```mermaid
+flowchart TB
+  subgraph device["1 · A person's own device: free"]
+    direction LR
+    file["Location file"] --> worker["Engine in a<br/>Web Worker"] --> report["Report and<br/>safer copy"]
+  end
+  subgraph company["2 · A company's own machines or CI: free"]
+    direction LR
+    csv["Masked trips CSV"] --> cli["Engine in the CLI<br/>or GitHub Action"] --> totals["Share of homes and<br/>workplaces found"]
+  end
+  subgraph hosted["3 · Hosted API: paid"]
+    direction LR
+    upload["Upload, held<br/>in memory"] --> api["Engine"] --> db[("Totals only<br/>in SQLite")]
+    razorpay["Razorpay<br/>test mode"] -- "signed webhook" --> access["Paid access,<br/>checked on the server"] --> api
+  end
+  device ~~~ company ~~~ hosted
+```
+
+- **In the browser,** the page's Content-Security-Policy blocks every outside
+  connection, and a browser test fails if any request carries the file's
+  name, coordinates or contents. The only optional network use is a street
+  map from the site's own tile file, loaded after the person agrees.
+- **The CLI and the GitHub Action** run on the company's own machines, so
+  their data never comes to us. Both are free.
+- **The hosted API** keeps uploads in memory, stores only totals, and never
+  logs coordinates or file names; a test plants a file name and fails if it
+  reaches the logs. Paid access is checked on the server.
 
 ## Honest limits
 
@@ -173,7 +213,7 @@ The project is a pnpm workspace in TypeScript (strict):
 - **`action.yml`, `action/`:** the GitHub Action, built from `packages/cli`.
 - **`apps/web`:** React and Vite. The engine runs in a Web Worker; MapLibre loads only for an opted-in street map.
 
-See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+See [docs/PLAN.md](docs/PLAN.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md). The pitch, demo script, launch post and outreach emails are in [docs/launch/](docs/launch/).
 
 ## Licence
 

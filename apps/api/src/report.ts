@@ -29,7 +29,7 @@ export function auditReport(id: string, createdAt: number, s: Summary): string {
 <p>Report ${esc(id)} · ${when} · ${s.users} users · ${s.mode === "compare" ? "masked data attacked against the original" : "one dataset"}</p>
 <table><thead><tr><th></th><th>Exposed</th><th>Share of users</th>${s.mode === "compare" ? `<th>Narrowed to ${s.closeM} m</th>` : ""}</tr></thead>
 <tbody>${row("Homes", s.home)}${row("Workplaces", s.work)}</tbody></table>
-${s.removedUsers ? `<p>${s.removedUsers} users had no data left in the masked data and count as not exposed.</p>` : ""}
+${s.removedUsers ? `<p>${s.removedUsers} ${s.removedUsers === 1 ? "user" : "users"} had no data left in the masked data and count as not exposed.</p>` : ""}
 ${attacks}
 <h2>Method</h2><p>${method}</p>
 <h2>Limits</h2><ul><li>These results come from the attacks whereleak knows. A cleverer attacker could do better, so a low number is good news, not a guarantee.</li><li>The data was processed in memory and not kept. This report holds totals only; no location or user identifier was stored.</li></ul>
