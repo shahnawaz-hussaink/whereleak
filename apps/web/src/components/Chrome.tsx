@@ -17,7 +17,8 @@ const NAV: { id: Here; href: string; label: () => string }[] = [
   { id: "pricing", href: "/pricing/", label: () => t.nav.pricing },
 ];
 
-export function Header({ here = "check" }: { here?: Here }) {
+/** `here` marks the current page in the menu; null (the 404 page) marks none. */
+export function Header({ here = "check" }: { here?: Here | null }) {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

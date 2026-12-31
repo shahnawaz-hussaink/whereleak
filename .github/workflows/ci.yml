@@ -104,3 +104,68 @@ jobs:
           test "$STRICT_OUTCOME" = "failure"
           test "$STRICT_FAILED" = "true"
           test "$USERS" = "20"
+
+  deploy:
+    # The website, to Cloudflare Workers, once every check above has passed on main.
+    # Skips until the Cloudflare secrets are added; see docs/deploy.md.
+    needs: [check, browser, lighthouse, action]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    steps:
+      - name: Skip until Cloudflare is set up
+        if: env.HAS_CLOUDFLARE != 'true'
+        run: echo "::notice title=Deploy skipped::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to deploy (docs/deploy.md)."
+      - uses: actions/checkout@v4
+        if: env.HAS_CLOUDFLARE == 'true'
+      - uses: pnpm/action-setup@v4
+        if: env.HAS_CLOUDFLARE == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_CLOUDFLARE == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: env.HAS_CLOUDFLARE == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Build the site
+        if: env.HAS_CLOUDFLARE == 'true'
+        run: |
+          # Map files are never uploaded (they are too big), so a path on this site would give a broken street map.
+          case "$VITE_TILES_URL" in
+            /*) echo "::error title=VITE_TILES_URL::Use the https address of the map file (docs/maps.md), not a path on this site."; exit 1 ;;
+          esac
+          pnpm --filter @whereleak/web build
+        env:
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          VITE_TILES_URL: ${{ vars.VITE_TILES_URL }}
+      - name: Deploy to Cloudflare Workers
+        id: deploy
+        if: env.HAS_CLOUDFLARE == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_HIDE_BANNER: "true"
+          # A repository variable; once the site has its own domain, it wins over the workers.dev address.
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          # Without pipefail, the step would take tee's exit code and a failed deploy would look like a success.
+          set -euo pipefail
+          npx --yes wrangler@4.177.0 deploy 2>&1 | tee deploy.log
+          # No workers.dev address (once the site has only its own domain) is fine when SITE_URL is set.
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          url=${SITE_URL:-$url}
+          if [ -z "$url" ]; then
+            echo "::error title=No address to check::Deployed, but no workers.dev address was printed. Set the SITE_URL variable."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check the live security headers
+        if: env.HAS_CLOUDFLARE == 'true' && steps.deploy.outputs.url != ''
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: node apps/web/scripts/check-headers.mjs "$URL"

@@ -1,0 +1,17 @@
+// Cloudflare Workers static assets: the built web app and nothing else. There
+// is no server code, so nobody's file can reach this host. The build writes
+// apps/web/dist/_headers (security headers) and .assetsignore.
+// Deployed by .github/workflows/ci.yml after CI passes on main. See docs/deploy.md.
+{
+  "name": "whereleak",
+  "compatibility_date": "2026-12-31",
+  "assets": {
+    "directory": "./apps/web/dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": true,
+  "preview_urls": false,
+  // No request logs or traces kept by Cloudflare for this Worker.
+  "observability": { "enabled": false }
+}
