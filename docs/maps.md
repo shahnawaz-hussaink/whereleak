@@ -15,11 +15,12 @@ OpenStreetMap's own servers.
 
 Set `VITE_TILES_URL` at build time to either:
 
-- **a path on the site itself,** such as `/tiles/hyderabad.pmtiles`. The
-  page's Content-Security-Policy then allows `connect-src 'self'` and
-  nothing else; or
-- **a full https address,** such as a file on Cloudflare R2. The policy then
-  allows that one origin and nothing else.
+- **a path on the site itself,** such as `/tiles/india.pmtiles` (the live
+  site, served from R2 by the Worker) or `/tiles/hyderabad.pmtiles` (a local
+  preview, from `apps/web/public/tiles/`). The page's Content-Security-Policy
+  then allows `connect-src 'self'` and nothing else; or
+- **a full https address** on another host. The policy then allows that one
+  origin and nothing else.
 
 Anything else (a relative path without `/`, `//host`, other schemes, or an
 address with a user name or password) stops the build with an error.
@@ -74,29 +75,67 @@ Sizes measured on 30 December 2026 for the box 68.1° to 97.4° E, 6.5° to
 | 15 | 5.3 GB | Adds detail such as building outlines |
 
 The file is too large for the site's own hosting (Cloudflare limits each
-static file to 25 MiB), so it goes in an R2 bucket. R2's free tier covers
-10 GB of storage, and R2 doesn't charge for downloads.
+static file to 25 MiB), so it goes in a **private** R2 bucket. A small Worker
+on the site (`apps/web/src/worker/`) reads it by byte range and serves it at
+`/tiles/<name>.pmtiles`. The map then comes from the site's own address, so:
+
+- the bucket needs no public address, no custom domain and no CORS rule;
+- the page's policy stays `connect-src 'self'`;
+- the Worker answers only `GET` and `HEAD` on `/tiles/*`, accepts no uploads,
+  and logs nothing.
+
+R2's free tier covers 10 GB of storage and 10 million reads a month, and R2
+doesn't charge for downloads. Each piece of map a browser loads is one Worker
+request (100,000 a day on the free plan) and one R2 read; a street-map visit
+takes roughly 100 to 300. Points-only visits cost nothing.
+
+### Build the file
 
 ```
-pmtiles extract $B india-z14.pmtiles --bbox=68.1,6.5,97.4,35.7 --maxzoom=14
-pmtiles verify india-z14.pmtiles
+pmtiles extract $B .tiles/india.pmtiles --bbox=68.1,6.5,97.4,35.7 --maxzoom=14
+pmtiles verify .tiles/india.pmtiles
 ```
 
-Then, in the Cloudflare dashboard:
+`.tiles/` is git-ignored. Don't put a file this big in `apps/web/public/`:
+every build would copy it into `dist/`.
 
-1. Create an R2 bucket and upload `india-z14.pmtiles`. Wrangler can do it
-   too: `wrangler r2 object put <bucket>/india-z14.pmtiles --file india-z14.pmtiles --remote`.
-2. Make the bucket readable at its own hostname. A custom domain on the
-   bucket is better than the `r2.dev` address, which Cloudflare rate-limits
-   and describes as being for testing.
-3. Add a CORS rule on the bucket allowing `GET` and `HEAD` from the site's
-   address, with the `Range` request header allowed. The map reads the file
-   in small ranges.
-4. Set `VITE_TILES_URL` to the file's full https address and redeploy.
+### Set up R2 (once)
 
-**Privacy:** turn off any logging or analytics on the bucket's hostname you
-don't need. The bucket can't see anyone's file, but its request log would
-show which map areas were viewed.
+1. In the Cloudflare dashboard, enable R2 and create a bucket named
+   `whereleak-tiles` (the name in `wrangler.jsonc`). Leave public access off.
+   **Do this before the Worker is deployed:** a deploy fails if the bucket
+   doesn't exist.
+2. Under R2 > API tokens, create a token with **Object Read & Write** on that
+   bucket only. Keep the Access Key ID and Secret Access Key to yourself.
+
+### Upload
+
+Wrangler uploads at most 315 MB per file, so use `rclone` (`brew install
+rclone`). This passes the keys through the environment for one command and
+stores nothing; the key prompts don't echo what you paste:
+
+```
+read -r "R2_ID?Access Key ID: "; read -rs "R2_SECRET?Secret Access Key: "; echo
+RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
+RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ID" RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET" \
+RCLONE_CONFIG_R2_ENDPOINT="https://<account id>.r2.cloudflarestorage.com" \
+rclone copyto .tiles/india.pmtiles r2:whereleak-tiles/india.pmtiles \
+  --s3-upload-cutoff 100M --s3-chunk-size 100M --progress
+unset R2_ID R2_SECRET
+```
+
+(The `read` lines are for zsh, the macOS default shell.)
+
+### Switch it on
+
+Set the repository variable `VITE_TILES_URL` to `/tiles/india.pmtiles` and
+redeploy. After each deploy, CI checks the map file: a range request must
+return 206 with a real PMTiles file, the site's protections, and no CORS
+opening, and an upload attempt must be refused.
+
+**Privacy:** the Worker keeps no logs and Cloudflare's observability is off
+for it. The bucket never sees anyone's file, but a request log would show
+which map areas were viewed, so don't turn logging on.
 
 ## The test map
 

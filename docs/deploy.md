@@ -1,9 +1,15 @@
 # Deploying the website
 
-The website is static files only: the checker and the company pages. It runs
-on [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/),
-free, with no server code. People's files are read in their own browser and
-are never sent anywhere, including here.
+The website is static files (the checker and the company pages) on
+[Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/),
+free, plus one small script that serves the street-map file from a private
+R2 bucket (`apps/web/src/worker/`). That script answers only `GET` and `HEAD`
+on `/tiles/*` and accepts no uploads. People's files are read in their own
+browser and are never sent anywhere, including here.
+
+The R2 bucket `whereleak-tiles` must exist before a deploy, even an empty
+one, or Wrangler stops with an error. Creating it is step 1 of
+[Set up R2](maps.md#set-up-r2-once).
 
 GitHub does the deploying. After every push to `main`, once all of CI has
 passed, the `deploy` job builds the site, uploads it with Wrangler, then
@@ -43,7 +49,7 @@ In the repository, open **Settings → Secrets and variables → Actions**.
 | Name | Value | Needed? |
 |---|---|---|
 | `VITE_CONTACT_EMAIL` | the address "Book a check" drafts go to | Yes, or the Book form stays disabled. Use a role address, not a personal one. |
-| `VITE_TILES_URL` | the https address of the India map file on R2 | Only for street maps; see [maps.md](maps.md). A path such as `/tiles/…` stops the deploy: map files are too big to upload with the site |
+| `VITE_TILES_URL` | `/tiles/india.pmtiles` | Only for street maps, once the file is in the R2 bucket; see [maps.md](maps.md). Any other path on the site stops the deploy |
 | `SITE_URL` | `https://your-domain` | Only once the site has its own domain |
 
 ### 3. Deploy
@@ -76,7 +82,9 @@ site after each deploy, and works against any copy:
   pages and files they load, and their browser. Never file contents,
   coordinates or file names: the page can't send those anywhere.
 - **Logs:** `observability` is off in `wrangler.jsonc`, so the Worker keeps
-  no request logs or traces.
+  no request logs or traces, and its code writes nothing to the console. That
+  matters for the map: a log of `/tiles/` requests would show which areas
+  people looked at.
 - **Analytics:** keep Cloudflare Web Analytics off. It's off unless someone
   turns it on; with a custom domain, check **Web Analytics** for that domain
   and don't enable automatic setup. The brief rules out analytics that could
