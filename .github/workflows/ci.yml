@@ -134,9 +134,15 @@ jobs:
       - name: Build the site
         if: env.HAS_CLOUDFLARE == 'true'
         run: |
-          # Map files are never uploaded (they are too big), so a path on this site would give a broken street map.
+          # Map files aren't uploaded with the site (too big). On this site they come from the R2
+          # bucket through the Worker, which answers /tiles/<name>.pmtiles only.
           case "$VITE_TILES_URL" in
-            /*) echo "::error title=VITE_TILES_URL::Use the https address of the map file (docs/maps.md), not a path on this site."; exit 1 ;;
+            /*)
+              # [[ =~ ]] tests the whole value; grep would pass a second line through.
+              if [[ ! "$VITE_TILES_URL" =~ ^/tiles/[A-Za-z0-9][A-Za-z0-9._-]{0,99}[.]pmtiles$ ]]; then
+                echo "::error title=VITE_TILES_URL::A path on this site must be /tiles/<name>.pmtiles, served from R2 (docs/maps.md)."
+                exit 1
+              fi ;;
           esac
           pnpm --filter @whereleak/web build
         env:
@@ -168,6 +174,8 @@ jobs:
         if: env.HAS_CLOUDFLARE == 'true' && steps.deploy.outputs.url != ''
         env:
           URL: ${{ steps.deploy.outputs.url }}
+          # A map on this site (/tiles/...) is checked too; an outside map address isn't this site's to check.
+          TILES: ${{ vars.VITE_TILES_URL }}
         run: |
           set -euo pipefail
           # A new version (or a new workers.dev subdomain) takes a moment to go live. Wait until the
@@ -183,4 +191,7 @@ jobs:
             echo "::error title=New version not live::After 2 minutes, $URL/ still doesn't load $want."
             exit 1
           fi
-          node apps/web/scripts/check-headers.mjs "$URL"
+          case "${TILES:-}" in
+            /tiles/*) node apps/web/scripts/check-headers.mjs "$URL" "$TILES" ;;
+            *) node apps/web/scripts/check-headers.mjs "$URL" ;;
+          esac
