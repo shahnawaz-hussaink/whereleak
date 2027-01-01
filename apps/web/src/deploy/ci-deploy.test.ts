@@ -66,12 +66,23 @@ function runDeployStep(out: string, code: number, env: Record<string, string> = 
 
 /** Run a step's script under GitHub's shell, with a fake `fake` command printing `out` and exiting `code`. */
 function runStep(step: Step, fake: string, out: string, code: number, env: Record<string, string> = {}): Promise<{ code: number; output: string; log: string }> {
+  return runScript(step, { [fake]: `printf '%s\\n' ${JSON.stringify(out)}\nexit ${code}` }, {}, env);
+}
+
+/** Run a step's script under GitHub's shell, with fake commands (name -> sh body) first on PATH and files in its folder. */
+function runScript(step: Step, fakes: Record<string, string>, files: Record<string, string>, env: Record<string, string> = {}): Promise<{ code: number; output: string; log: string }> {
   const dir = join(work, `run-${n++}`);
   rmSync(dir, { recursive: true, force: true });
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, fake), `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(out)}\nexit ${code}\n`);
-  chmodSync(join(bin, fake), 0o755);
+  for (const [name, body] of Object.entries(fakes)) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
   writeFileSync(join(dir, "step.sh"), step.run!);
   writeFileSync(join(dir, "out"), "");
   const [cmd, ...flags] = githubShell(step, deploy);
@@ -140,7 +151,45 @@ describe("ci.yml deploy job", () => {
     expect(c.if).toBe("env.HAS_CLOUDFLARE == 'true' && steps.deploy.outputs.url != ''");
     // Through env, not pasted into the script, so the address can't become shell code.
     expect(c.env).toEqual({ URL: "${{ steps.deploy.outputs.url }}" });
-    expect(c.run).toBe('node apps/web/scripts/check-headers.mjs "$URL"');
+    expect(c.run).toMatch(/node apps\/web\/scripts\/check-headers\.mjs "\$URL"\n$/);
+    expect(c.run).not.toContain("${{");
+  });
+
+  describe("the header check's script: waits for the new version first", () => {
+    const step = () => deploy.steps.at(-1)!;
+    const build = `<!doctype html><script type="module" crossorigin src="/assets/index-NEW123.js"></script>`;
+    const oldPage = `<!doctype html><script type="module" crossorigin src="/assets/index-OLD999.js"></script>`;
+    /** A fake curl: fails (like a subdomain not up yet) for `down` calls, serves the old page until call `liveAt`, then the new one. */
+    const curl = (liveAt: number, down = 0) => `n=$(($(cat calls 2>/dev/null || echo 0) + 1)); echo $n > calls
+if [ $n -le ${down} ]; then exit 22; fi
+if [ $n -ge ${liveAt} ]; then printf '%s' '${build}'; else printf '%s' '${oldPage}'; fi`;
+    const fakes = (curlBody: string, nodeCode = 0) => ({ curl: curlBody, sleep: "exit 0", node: `echo "checked $*"; exit ${nodeCode}` });
+    const run = (curlBody: string, nodeCode = 0) => runScript(step(), fakes(curlBody, nodeCode), { "apps/web/dist/index.html": build }, { URL: "https://whereleak.example.workers.dev" });
+
+    it("runs the check once the live page loads this build's script", async () => {
+      const r = await run(curl(3));
+      expect(r.code).toBe(0);
+      expect(r.log).toContain("checked apps/web/scripts/check-headers.mjs https://whereleak.example.workers.dev");
+    });
+
+    it("keeps waiting while the address doesn't answer yet (a new subdomain)", async () => {
+      const r = await run(curl(5, 4));
+      expect(r.code).toBe(0);
+      expect(r.log).toContain("checked ");
+    });
+
+    it("fails without running the check when the new version never goes live", async () => {
+      const r = await run(curl(999));
+      expect(r.code).not.toBe(0);
+      expect(r.log).toContain("::error title=New version not live::");
+      expect(r.log).not.toContain("checked ");
+    });
+
+    it("fails when the header check itself fails", async () => {
+      const r = await run(curl(1), 1);
+      expect(r.code).not.toBe(0);
+      expect(r.log).toContain("checked ");
+    });
   });
 
   describe("the build step's script", () => {
