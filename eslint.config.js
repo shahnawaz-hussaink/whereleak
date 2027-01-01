@@ -4,7 +4,7 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/fixtures/**", "**/playwright-report/**", "**/test-results/**", "**/.lighthouseci/**", "action/index.mjs"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/fixtures/**", "**/playwright-report/**", "**/test-results/**", "**/.lighthouseci/**", ".wrangler/**", ".tiles/**", "action/index.mjs"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

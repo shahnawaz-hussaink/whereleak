@@ -1,15 +1,22 @@
-// Cloudflare Workers static assets: the built web app and nothing else. There
-// is no server code, so nobody's file can reach this host. The build writes
-// apps/web/dist/_headers (security headers) and .assetsignore.
+// Cloudflare Workers: the built web app as static files, plus one small script
+// that reads street-map files from a private R2 bucket (apps/web/src/worker).
+// Only /tiles/* reaches the script; it answers GET and HEAD, accepts no
+// uploads, and logs nothing, so nobody's location file can reach this host.
+// The build writes apps/web/dist/_headers (security headers) and .assetsignore.
 // Deployed by .github/workflows/ci.yml after CI passes on main. See docs/deploy.md.
 {
   "name": "whereleak",
+  "main": "./apps/web/src/worker/index.ts",
   "compatibility_date": "2026-12-31",
   "assets": {
     "directory": "./apps/web/dist",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/tiles/*"]
   },
+  // The India street map (docs/maps.md). The bucket stays private: no r2.dev address, no public domain.
+  "r2_buckets": [{ "binding": "TILES", "bucket_name": "whereleak-tiles" }],
   "workers_dev": true,
   "preview_urls": false,
   // No request logs or traces kept by Cloudflare for this Worker.
