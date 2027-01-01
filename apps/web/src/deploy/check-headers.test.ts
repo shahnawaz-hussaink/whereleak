@@ -37,7 +37,7 @@ interface Site {
   missingStatus: number;
   configStatus: number;
   /** Last word on a response: change status, headers or body. */
-  tweak?: (path: string, r: { status: number; headers: Record<string, string>; body: string }) => void;
+  tweak?: (path: string, r: { status: number; headers: Record<string, string>; body: string }, method: string) => void;
 }
 
 function goodSite(tiles?: string): Site {
@@ -57,6 +57,17 @@ function handler(s: Site) {
       r.headers["content-type"] = "text/javascript";
       r.headers["cache-control"] = s.assetCache;
       r.body = "export {};";
+    } else if (path === "/tiles/india.pmtiles") {
+      // Like the Worker: ranges only by GET, nothing accepted by POST.
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        r.status = 405;
+        r.body = "Method not allowed\n";
+      } else {
+        r.status = req.headers.range ? 206 : 200;
+        r.headers["content-type"] = "application/octet-stream";
+        if (req.headers.range) r.headers["content-range"] = "bytes 0-126/1000";
+        r.body = "PMTiles".padEnd(127, "x");
+      }
     } else if (path === "/_headers" || path === "/.assetsignore") {
       r.status = s.configStatus;
       r.body = s.configStatus === 200 ? "/*\n  X: y\n" : page(s, "404");
@@ -64,7 +75,7 @@ function handler(s: Site) {
       r.status = s.missingStatus;
       r.body = page(s, "404");
     }
-    s.tweak?.(path, r);
+    s.tweak?.(path, r, req.method!);
     res.writeHead(r.status, r.headers);
     res.end(r.body);
   };
@@ -117,6 +128,44 @@ describe("check-headers.mjs", { timeout: 90_000 }, () => {
     const base = await serve(goodSite());
     const r = await check([`${base}/business/?x=1#y`]);
     expect(r.code).toBe(0);
+  });
+
+  describe("the map file (second argument)", () => {
+    const withTiles = async (s: Site) => check([await serve(s), "/tiles/india.pmtiles"]);
+
+    it("passes a map file served by range with the site's protections, and says so", async () => {
+      const r = await withTiles(goodSite("/tiles/india.pmtiles"));
+      expect(r.stderr).toBe("");
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("the map file, ");
+    });
+
+    const broken: [string, Site["tweak"], string][] = [
+      ["a missing map file", (p, r) => p.startsWith("/tiles/") && ((r.status = 404), (r.body = "Not found")), "status 404 for a range, want 206"],
+      ["a range answered with the whole file", (p, r) => p.startsWith("/tiles/") && r.status === 206 && ((r.status = 200), delete r.headers["content-range"]), "status 200 for a range, want 206"],
+      ["a file that isn't PMTiles (an HTML page)", (p, r) => p.startsWith("/tiles/") && (r.body = "<!doctype html>".padEnd(127)), "isn't a PMTiles map file"],
+      ["a wrong content-range", (p, r) => p.startsWith("/tiles/") && (r.headers["content-range"] = "bytes 0-999/1000"), "content-range is"],
+      ["an open CORS header", (p, r) => p.startsWith("/tiles/") && (r.headers["access-control-allow-origin"] = "*"), "sends access-control-allow-origin"],
+      ["no nosniff", (p, r) => p.startsWith("/tiles/") && delete r.headers["X-Content-Type-Options"], "no nosniff"],
+      ["an accepted upload", (p, r, m) => p.startsWith("/tiles/") && m === "POST" && ((r.status = 201), (r.body = "")), "POST got 201, want 405"],
+    ];
+    for (const [what, tweak, message] of broken) {
+      it(`reports ${what}`, async () => {
+        const s = goodSite("/tiles/india.pmtiles");
+        s.tweak = tweak;
+        const r = await withTiles(s);
+        expect(r.code).toBe(1);
+        expect(r.stderr).toContain(message);
+      });
+    }
+
+    for (const tiles of ["/x.pmtiles", "/tiles/sub/x.pmtiles", "/tiles/x.txt", "https://tiles.example.org/x.pmtiles", ""]) {
+      it(`exits 2 with the usage line for the map path ${JSON.stringify(tiles)}`, async () => {
+        const r = await check(["http://127.0.0.1:1", tiles]);
+        expect(r.code).toBe(2);
+        expect(r.stderr).toMatch(/^Usage: check-headers\.mjs/);
+      });
+    }
   });
 
   describe("usage", () => {

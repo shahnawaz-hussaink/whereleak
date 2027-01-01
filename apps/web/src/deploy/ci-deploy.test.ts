@@ -150,8 +150,8 @@ describe("ci.yml deploy job", () => {
     const c = deploy.steps.at(-1)!;
     expect(c.if).toBe("env.HAS_CLOUDFLARE == 'true' && steps.deploy.outputs.url != ''");
     // Through env, not pasted into the script, so the address can't become shell code.
-    expect(c.env).toEqual({ URL: "${{ steps.deploy.outputs.url }}" });
-    expect(c.run).toMatch(/node apps\/web\/scripts\/check-headers\.mjs "\$URL"\n$/);
+    expect(c.env).toEqual({ URL: "${{ steps.deploy.outputs.url }}", TILES: "${{ vars.VITE_TILES_URL }}" });
+    expect(c.run).toContain('node apps/web/scripts/check-headers.mjs "$URL" "$TILES"');
     expect(c.run).not.toContain("${{");
   });
 
@@ -185,6 +185,14 @@ if [ $n -ge ${liveAt} ]; then printf '%s' '${build}'; else printf '%s' '${oldPag
       expect(r.log).not.toContain("checked ");
     });
 
+    it("also checks the map file when the map is on this site, and only then", async () => {
+      const on = (tiles: string) => runScript(step(), fakes(curl(1)), { "apps/web/dist/index.html": build }, { URL: "https://w.example", TILES: tiles });
+      expect((await on("/tiles/india.pmtiles")).log).toContain("checked apps/web/scripts/check-headers.mjs https://w.example /tiles/india.pmtiles\n");
+      for (const tiles of ["", "https://tiles.example.org/india.pmtiles"]) {
+        expect((await on(tiles)).log, tiles).toContain("checked apps/web/scripts/check-headers.mjs https://w.example\n");
+      }
+    });
+
     it("fails when the header check itself fails", async () => {
       const r = await run(curl(1), 1);
       expect(r.code).not.toBe(0);
@@ -195,9 +203,9 @@ if [ $n -ge ${liveAt} ]; then printf '%s' '${build}'; else printf '%s' '${oldPag
   describe("the build step's script", () => {
     const build = () => deploy.steps.find((s) => s.name === "Build the site")!;
 
-    // Map files are left out of the upload (.assetsignore), so a path on the site would deploy a broken street map.
-    for (const tiles of ["/tiles/hyderabad.pmtiles", "/x"]) {
-      it(`refuses a map address that is a path on this site (${tiles})`, async () => {
+    // Map files are left out of the upload (.assetsignore); on this site, only what the Worker serves from R2 works.
+    for (const tiles of ["/x", "/maps/india.pmtiles", "/tiles/india.txt", "/tiles/sub/india.pmtiles", "/tiles/../x.pmtiles", "/tiles/.x.pmtiles", "/tiles/india.pmtiles?x"]) {
+      it(`refuses a path on this site the Worker wouldn't serve (${tiles})`, async () => {
         const r = await runStep(build(), "pnpm", "built", 0, { VITE_TILES_URL: tiles });
         expect(r.code).not.toBe(0);
         expect(r.log).toContain("::error title=VITE_TILES_URL::");
@@ -205,8 +213,8 @@ if [ $n -ge ${liveAt} ]; then printf '%s' '${build}'; else printf '%s' '${oldPag
       });
     }
 
-    for (const tiles of ["", "https://tiles.example.org/india.pmtiles"]) {
-      it(`builds with ${tiles ? "an https map address" : "no map address"}`, async () => {
+    for (const tiles of ["", "https://tiles.example.org/india.pmtiles", "/tiles/india.pmtiles", "/tiles/India_z14-2027.01.pmtiles"]) {
+      it(`builds with the map address ${JSON.stringify(tiles)}`, async () => {
         const r = await runStep(build(), "pnpm", "built", 0, { VITE_TILES_URL: tiles });
         expect(r.code).toBe(0);
         expect(r.log).toContain("built");

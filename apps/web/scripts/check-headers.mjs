@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
  * Check the security headers a deployed copy of the site really sends.
- *   node apps/web/scripts/check-headers.mjs https://whereleak.example.workers.dev
+ *   node apps/web/scripts/check-headers.mjs https://whereleak.example.workers.dev [/tiles/india.pmtiles]
  * Run by CI straight after each deploy, and usable against `wrangler dev`.
+ * With a map path, also checks the map file is served by range, safely.
  * Exits 1 and lists every problem found.
  */
-const base = process.argv[2];
+const [base, tiles] = process.argv.slice(2);
 const origin = URL.canParse(base ?? "") && /^https?:\/\/[^/]/.test(base) ? new URL(base).origin : null;
-if (!origin) {
-  console.error("Usage: check-headers.mjs <site address, e.g. https://whereleak.example.workers.dev>");
+if (!origin || (tiles !== undefined && !/^\/tiles\/[a-z0-9][a-z0-9._-]*\.pmtiles$/i.test(tiles))) {
+  console.error("Usage: check-headers.mjs <site address, e.g. https://whereleak.example.workers.dev> [map path, e.g. /tiles/india.pmtiles]");
   process.exit(2);
 }
 const https = origin.startsWith("https:");
@@ -96,8 +97,25 @@ for (const path of ["/_headers", "/.assetsignore"]) {
   if (res.status === 200) fail(path, "is served publicly");
 }
 
+if (tiles) {
+  // The map file: one range, as the street map asks for it, with the site's protections and no CORS opening.
+  const res = await fetch(new URL(tiles, origin), { headers: { range: "bytes=0-126", "user-agent": "whereleak-header-check" } });
+  const body = new Uint8Array(await res.arrayBuffer());
+  if (res.status !== 206) fail(tiles, `status ${res.status} for a range, want 206`);
+  else {
+    if (!/^bytes 0-126\/\d+$/.test(res.headers.get("content-range") ?? "")) fail(tiles, `content-range is ${JSON.stringify(res.headers.get("content-range"))}`);
+    if (new TextDecoder().decode(body.subarray(0, 7)) !== "PMTiles") fail(tiles, "isn't a PMTiles map file");
+  }
+  if (res.headers.get("x-content-type-options") !== "nosniff") fail(tiles, "no nosniff");
+  if (res.headers.get("cross-origin-resource-policy") !== "same-origin") fail(tiles, "cross-origin-resource-policy isn't same-origin");
+  if (res.headers.get("access-control-allow-origin") !== null) fail(tiles, "sends access-control-allow-origin");
+  const post = await fetch(new URL(tiles, origin), { method: "POST", body: "x" });
+  await post.arrayBuffer();
+  if (post.status !== 405) fail(tiles, `POST got ${post.status}, want 405 (no uploads)`);
+}
+
 if (problems.length) {
   console.error(`Header check failed for ${origin}:\n- ${problems.join("\n- ")}`);
   process.exit(1);
 }
-console.log(`Header check passed for ${origin}: 4 pages, a script, the 404 page, an uncached missing file, and no config files served.`);
+console.log(`Header check passed for ${origin}: 4 pages, a script, the 404 page, an uncached missing file, ${tiles ? "the map file, " : ""}and no config files served.`);

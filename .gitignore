@@ -45,3 +45,6 @@ apps/web/public/tiles/
 
 # Wrangler's local state
 .wrangler/
+
+# Big map files built for R2 (docs/maps.md); never committed
+.tiles/
